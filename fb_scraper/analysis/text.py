@@ -1,10 +1,7 @@
-"""Chuẩn hóa văn bản tiếng Việt cho so khớp luật từ khóa và đề xuất từ khóa.
+"""Chuẩn hóa đầu vào nhập liệu, từ khóa tìm kiếm và thông tin liên hệ.
 
-Hai dạng văn bản được tạo từ nội dung gốc (nội dung gốc KHÔNG bị sửa trong database):
-- normalize(): NFC, bỏ ký tự vô hình, gộp khoảng trắng. Dùng để hiển thị/trích bằng chứng.
-- fold(): chữ thường, bỏ dấu (đ → d), mở rộng viết tắt, bỏ ký tự chèn để né lọc
-  ("n.ạ.p t.i.ề.n" → "nap tien"). Rule viết có dấu cũng được fold() trước khi so khớp,
-  nên "nạp tiền", "nap tien", "NẠP TIỀN" đều khớp như nhau.
+normalize() giữ chữ có dấu; fold() tạo khóa không dấu và mở rộng viết tắt.
+Không thay nội dung gốc trong database, không tính điểm hay khớp luật lừa đảo.
 """
 import re
 import unicodedata
@@ -18,7 +15,6 @@ URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"']+|\b[\w-]+(?:\.[\w-]+)*\.(?:c
 SPLIT_LETTERS_RE = re.compile(r"\b(?:[^\W\d_][.\-_*·]){2,}[^\W\d_]\b")
 SPACED_LETTERS_RE = re.compile(r"\b(?:[^\W\d_] ){3,}[^\W\d_]\b")
 LEET = str.maketrans({"@": "a", "$": "s"})
-SENTENCE_RE = re.compile(r"(?<=[.!?…;])\s+|\n+|\s*[•●▪►✅✔☑❌⭐🔥👉📌💥💰]+\s*")
 TOKEN_RE = re.compile(r"[^\W_]+(?:[.,]\d+)*%?", re.U)
 
 # Viết tắt/teencode thường gặp trong bài tuyển dụng, đầu tư (áp dụng trên chữ thường có dấu).
@@ -36,12 +32,6 @@ ABBREVIATION_RE = re.compile(r"(?<![\w])(" + "|".join(sorted(map(re.escape, ABBR
                              + r")(?![\w])")
 # "k" đứng riêng là "không" (k cần kinh nghiệm), nhưng "500k", "500 k" là số tiền.
 LONE_K_RE = re.compile(r"(?<![\w])(?<!\d )k(?![\w])")
-
-STOPWORDS = set("""
-va la cua co cho voi cac nhung mot nay do thi ma de duoc khi tu den trong tren duoi ra vao nhu
-cung da dang se rat lai nen hay hoac neu vi bi o tai theo ve ban minh toi chung ta ai gi nao
-a oi ah uh ok roi con chi moi chua nua thoi luon day kia ay vay sao
-""".split())
 
 
 def normalize(text):
@@ -74,8 +64,7 @@ def _join_split(match):
 def lower_form(text):
     """Dạng so khớp CÓ DẤU: chữ thường, gộp chữ bị tách, mở rộng viết tắt, giữ URL.
 
-    fold(text) == strip_accents(lower_form(text)) và hai chuỗi dài bằng nhau, nên vị trí khớp
-    trên bản không dấu dùng được trên bản có dấu (để kiểm tra phủ định, từ dễ nhập nhằng).
+    Dùng cho fold() để giữ cách chuẩn hóa khóa từ khóa và thông tin liên hệ ổn định.
     """
     if not text:
         return ""
@@ -101,48 +90,10 @@ def fold(text):
     return strip_accents(lower_form(text))
 
 
-def accent_ratio(lower, folded):
-    """Tỷ lệ chữ cái có dấu; văn bản tiếng Việt bình thường khoảng 0,3–0,5, viết không dấu ≈ 0."""
-    letters = sum(char.isalpha() for char in folded)
-    if not letters:
-        return 0.0
-    return sum(a != b for a, b in zip(lower, folded)) / letters
-
-
-def sentences(text):
-    """Tách câu theo dấu câu, xuống dòng và ký hiệu gạch đầu dòng (emoji) phổ biến trong bài quảng cáo."""
-    parts = []
-    for piece in SENTENCE_RE.split(normalize(text)):
-        piece = (piece or "").strip(" -–—:,")
-        if not piece:
-            continue
-        # Câu quá dài (không có dấu câu) được cắt mềm để bằng chứng trích ra vẫn ngắn gọn.
-        while len(piece) > 400:
-            cut = piece.rfind(",", 0, 400)
-            cut = cut if cut > 100 else 400
-            parts.append(piece[:cut].strip())
-            piece = piece[cut:].strip(" ,")
-        if piece:
-            parts.append(piece)
-    return parts
-
-
 def tokens(text, *, folded=False):
     """Tách từ theo âm tiết (tiếng Việt viết cách nhau từng âm tiết) trên dạng fold."""
     value = text if folded else fold(text)
     return [token for token in TOKEN_RE.findall(value) if token]
-
-
-def content_tokens(text, *, folded=False):
-    """Bỏ stopword và token chỉ gồm số để biểu diễn nội dung."""
-    return [token for token in tokens(text, folded=folded)
-            if token not in STOPWORDS and not token.replace(".", "").replace(",", "").isdigit() and len(token) > 1]
-
-
-def ngrams(items, low=1, high=2):
-    for size in range(low, high + 1):
-        for start in range(len(items) - size + 1):
-            yield " ".join(items[start:start + size])
 
 
 def keyword_norm(text):

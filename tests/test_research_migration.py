@@ -4,7 +4,6 @@ import sqlite3
 import unittest
 from unittest.mock import patch
 
-from fb_scraper.analysis import pipeline
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.schema import SCHEMA_VERSION
 from tests.persistence_fixtures import PersistenceFixture
@@ -20,7 +19,9 @@ class ResearchMigrationTests(PersistenceFixture, unittest.TestCase):
     def legacy(self):
         db = storage.init_db()
         storage.save_post(db, {"post_id": "old", "text": "Nạp tiền kích hoạt nhiệm vụ", "author": "Old author"})
-        pipeline.run_analysis(db)
+        with db:
+            db.execute("""INSERT INTO risk_assessments(post_id,category,risk_score,risk_level,ruleset_hash,assessed_at)
+                          SELECT id,'OTHER',80,'HIGH','historical-fixture','2026-12-01' FROM posts""")
         cursor = db.execute("SELECT * FROM risk_assessments")
         record = dict(zip([col[0] for col in cursor.description], cursor.fetchone()))
         with db:

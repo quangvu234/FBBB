@@ -101,13 +101,13 @@ def argument_parser():
     )
     parser.add_argument("--max-posts", type=int, default=20, help="số post tối đa mỗi nguồn")
     parser.add_argument("--comments", dest="max_comments", type=int, default=0,
-                        help="số bình luận nổi bật cần lấy cho mỗi post")
+                        help="số bình luận gốc cần lấy cho mỗi post, kèm phản hồi")
+    parser.add_argument("--all-comments", action="store_true",
+                        help="lấy tất cả bình luận/phản hồi truy cập được, bỏ giới hạn --comments")
     parser.add_argument("--ocr", action="store_true", help="OCR ảnh đính kèm bằng EasyOCR")
     parser.add_argument("--gpu", action="store_true")
     parser.add_argument("--recent", dest="recent_first", action="store_true",
                         help="ưu tiên bài viết mới nhất trên trang tìm kiếm")
-    parser.add_argument("--scam-filter", action="store_true",
-                        help="chỉ lưu bài có dấu hiệu lừa đảo theo bộ rule (bỏ bài cảnh báo/không liên quan)")
     return parser
 
 

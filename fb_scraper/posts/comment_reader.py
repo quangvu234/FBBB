@@ -1,6 +1,6 @@
 """JavaScript đọc từng bình luận và quan hệ trả lời, không lấy lẫn DOM con."""
 import json
-from fb_scraper.posts.labels import COMMENT_LABEL_JS, REPLY_LABEL_JS
+from fb_scraper.common.content import COMMENT_LABEL_JS, REPLY_LABEL_JS
 from fb_scraper.common.content import COMMENT_AUTHOR_SOURCE, REPLY_PARENT_SOURCE
 from fb_scraper.common.urls import POST_URL_JS
 

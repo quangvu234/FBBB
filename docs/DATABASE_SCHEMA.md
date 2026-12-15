@@ -1,7 +1,10 @@
+> Hiện tại chỉ phân tích bằng AI qua FreeLLMAPI. Các bảng luật, điểm và nhãn dưới đây là schema lịch sử được giữ để tương thích; giao diện/API chấm điểm và duyệt thủ công đã gỡ. Xem [luồng hiện tại](PHAN_TICH_LUA_DAO.md).
+
 # Database: sources, posts, comments, media, post_versions, search_hits
 
-Schema thực thi nằm trong [schema.sql](../fb_scraper/storage/schema.sql) và
-[schema_v7.sql](../fb_scraper/storage/schema_v7.sql), phiên bản 7
+Schema thực thi nằm trong [schema.sql](../fb_scraper/storage/schema.sql),
+[schema_v7.sql](../fb_scraper/storage/schema_v7.sql) và
+[schema_v8.sql](../fb_scraper/storage/schema_v8.sql), phiên bản 8
 (`PRAGMA user_version`). Bốn bảng gốc `sources/posts/comments/media` và các cột của SQL
 yêu cầu được giữ nguyên; v4 thêm hai bảng nhật ký `post_versions` và `search_hits`.
 `sqlite_sequence` do SQLite tự quản lý AUTOINCREMENT.
@@ -9,6 +12,10 @@ yêu cầu được giữ nguyên; v4 thêm hai bảng nhật ký `post_versions
 Schema v7 có tổng cộng **18 bảng nghiệp vụ**. Xem [Thiết kế v7](SCHEMA_V7.md) cho
 `crawl_runs`, `post_hits`, `crawl_observations`, `labels`, `entities`, lịch sử đánh giá
 và hai view hiện hành. Các mục v4/v5 bên dưới giải thích lịch sử phát triển.
+
+Phiên bản 8 thêm bảng `groq_assessments` để lưu kết quả AI, thành **19 bảng nghiệp vụ**.
+Tên bảng được giữ để tương thích dữ liệu cũ; mã tích hợp hiện tại nằm trong
+`fb_scraper/analysis/ai/` và dùng FreeLLMAPI, không dùng client Groq riêng.
 
 ```mermaid
 erDiagram

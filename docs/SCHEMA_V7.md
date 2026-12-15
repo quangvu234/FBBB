@@ -1,3 +1,5 @@
+> Hiện tại chỉ phân tích bằng AI qua FreeLLMAPI. Các bảng luật, điểm và nhãn dưới đây là schema lịch sử được giữ để tương thích; giao diện/API chấm điểm và duyệt thủ công đã gỡ. Xem [luồng hiện tại](PHAN_TICH_LUA_DAO.md).
+
 # Schema v7: nguồn dữ liệu và tính tái lập
 
 Ứng dụng dùng SQLite, 18 bảng nghiệp vụ và hai view hiện hành. Schema được tạo bởi

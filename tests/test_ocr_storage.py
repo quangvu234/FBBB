@@ -4,7 +4,6 @@ import json
 import unittest
 from unittest.mock import Mock
 
-from fb_scraper.analysis.pipeline import run_analysis
 from fb_scraper.common.ocr import OCR_VERSION
 from fb_scraper.ocr.service import process_media
 from fb_scraper.storage import database as storage
@@ -30,15 +29,13 @@ class OCRStorageTests(PersistenceFixture, unittest.TestCase):
                 "languages": ["vi", "en"], "min_confidence": .35}
 
     def test_saved_ocr_updates_risk_and_entities_and_exports(self):
-        run_analysis(self.db)
-        initial = self.db.execute("SELECT risk_score FROM current_risk_assessments").fetchone()[0]
+        initial = self.db.execute("SELECT data_version FROM posts").fetchone()[0]
         self.engine.read.return_value = self.result(
             "Tuyển cộng tác viên làm nhiệm vụ chốt đơn, cần nạp tiền để nhận hoa hồng. Zalo 0912345678.")
         stats = process_media(self.db, self.engine)
         self.assertEqual((stats["ok"], stats["post_ids"]), (1, [self.post_id]))
-        self.assertEqual(run_analysis(self.db, post_ids=stats["post_ids"])["analyzed"], 1)
-        self.assertGreater(self.db.execute("SELECT risk_score FROM current_risk_assessments").fetchone()[0], initial)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 2)
+        self.assertGreater(self.db.execute("SELECT data_version FROM posts").fetchone()[0], initial)
+        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 0)
         self.assertTrue(self.db.execute("SELECT 1 FROM entities WHERE entity_type='phone' AND value_norm='0912345678'").fetchone())
         self.assertTrue(storage.export_jsonl(self.db))
         self.assertIn("0912345678", storage.JSONL_PATH.read_text(encoding="utf-8"))

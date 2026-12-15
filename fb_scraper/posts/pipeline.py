@@ -12,7 +12,7 @@ from fb_scraper.storage.database import known_ids, load_post, mark_comments_scan
 from fb_scraper.storage.crawl_store import ACTIVE_RUN, crawl_run, record_discovery, record_error
 from fb_scraper.posts.quality import mark_comment_quality
 from fb_scraper.storage.media_store import absolute_path, post_media_input, write_media
-from fb_scraper.analysis.author_comments import account_identity, verified_comments
+from fb_scraper.storage.entity_store import refresh_entities
 
 log = get_logger(__name__)
 
@@ -33,13 +33,6 @@ async def read_images(context, post, ocr):
                 print(f"  OCR {Path(image_file).name}: {len(result.get('text', ''))} ký tự", flush=True)
 
 
-def discard_files(post):
-    """Bài bị bộ lọc loại: xóa ảnh đã tải để không để lại tệp mồ côi trong data/images."""
-    for path in post.get("image_files", []):
-        try:
-            Path(path).unlink(missing_ok=True)
-        except OSError:
-            log.warning("Không xóa được ảnh tạm %s", path, exc_info=True)
 
 
 async def read_comment_images(context, db, post_key, ocr):
@@ -63,19 +56,20 @@ async def read_comment_images(context, db, post_key, ocr):
         finally:
             with db:
                 write_media(db, post_media_input(attachment), comment_id=comment["id"])
+                refresh_entities(db, saved["id"])
 
 
-async def collect_source_posts(page, context, db, source, options, known_post_ids=None, ocr=None, post_fields=None):
+async def collect_source_posts(page, context, db, source, options, known_post_ids=None, ocr=None, post_fields=None, *, post_iterator=None):
     config = options.model_dump() if hasattr(options, "model_dump") else vars(options)
     own_run = ACTIVE_RUN.get() is None
     with crawl_run(db, {"entrypoint": "collector", "sources": [source], "options": config}) as run:
-        result = await _collect_source_posts(page, context, db, source, options, known_post_ids, ocr, post_fields)
+        result = await _collect_source_posts(page, context, db, source, options, known_post_ids, ocr, post_fields, post_iterator=post_iterator)
         if own_run:
             run.source_finished(source.get("name", source.get("url", "unknown")), not run.errors)
         return result
 
 
-async def _collect_source_posts(page, context, db, source, options, known_post_ids=None, ocr=None, post_fields=None):
+async def _collect_source_posts(page, context, db, source, options, known_post_ids=None, ocr=None, post_fields=None, *, post_iterator=None):
     """Thu thập và lưu bài của một nguồn; lưu nội dung trước, sau đó mới bổ sung bình luận, ảnh và OCR.
 
     options: CollectionOptions (max_posts, max_comments).
@@ -90,15 +84,8 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
     updated_count = 0
     seen_count = 0
     filtered_count = 0
-    gate = None
-    if getattr(options, "scam_filter", False):
-        from fb_scraper.analysis.gate import ScamGate
-        gate = ScamGate(db)
-        from fb_scraper.analysis.store import load_rules, ruleset_hash
-        rules = load_rules(db)
-        ACTIVE_RUN.get().snapshot_filter(rules, gate.settings, ruleset_hash(rules, gate.settings))
-
-    async for post in iter_source_posts(page, source, options.max_posts):
+    comment_limit = None if getattr(options, "all_comments", False) else options.max_comments
+    async for post in post_iterator if post_iterator is not None else iter_source_posts(page, source, options.max_posts):
         seen_count += 1
         if post_fields:
             post.update(post_fields)
@@ -140,14 +127,14 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
             old_comments = previous_post["top_comments"]
             # Bài quét bằng cách đọc cũ (chưa lấy được reply) được quét lại dù đã đủ bình luận gốc.
             outdated_scan = previous_post.get("comment_scan_version", 0) < COMMENT_SCAN_VERSION
-            if needs_comment_refresh(old_comments, options.max_comments) or (options.max_comments > 0 and outdated_scan):
+            if needs_comment_refresh(old_comments, comment_limit) or (comment_limit and outdated_scan):
                 print(f"  Bổ sung bình luận cho bài đã có: {post_id}", flush=True)
                 comment_url = post["url"]
                 if not comment_url:
                     comment_url = previous_post["url"]
 
                 try:
-                    new_comments = await scrape_top_comments(context, comment_url, options.max_comments)
+                    new_comments = await scrape_top_comments(context, comment_url, comment_limit)
                 except Exception as error:
                     record_error(source.get("name", "unknown"), error)
                     log.warning("Không bổ sung được bình luận cho %s", post_id, exc_info=True)
@@ -164,7 +151,7 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
                     comment_count = len(previous_post["top_comments"])
                     print(f"  Đã lưu {comment_count} bình luận vào SQLite", flush=True)
                 if new_comments is not None:
-                    mark_comment_quality(db, post_id, new_comments, options.max_comments)
+                    mark_comment_quality(db, post_id, new_comments, comment_limit)
                 if getattr(new_comments, "status", None) in {"error", "unavailable"}:
                     record_error(source.get("name", "unknown"), new_comments.reason)
 
@@ -190,31 +177,6 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
             skipped_count += 1
             continue
 
-        ocr_done = False
-        prefetched_comments = None
-        if gate is not None:
-            verdict = gate.check(post.get("text"))
-            if not verdict["keep"] and ocr and post.get("images"):
-                # Phần chữ chưa đủ dấu hiệu: đọc chữ trong ảnh rồi xét lại.
-                await read_images(context, post, ocr)
-                ocr_done = True
-                verdict = gate.check(post.get("text"), [item.get("text", "") for item in post.get("ocr", [])])
-            if not verdict["keep"] and options.max_comments > 0 and account_identity(post.get("author_url"), post.get("author", "")):
-                try:
-                    prefetched_comments = await scrape_top_comments(context, post["url"], options.max_comments)
-                    authored = verified_comments(post.get("author_url"), prefetched_comments,
-                                                 author_name=post.get("author", ""))
-                    verdict = gate.check(post.get("text"), [item.get("text", "") for item in post.get("ocr", [])], authored)
-                except Exception as error:
-                    record_error(source.get("name", "unknown"), error)
-                    log.warning("Không kiểm tra được bình luận tác giả trước khi lọc %s", post_id, exc_info=True)
-            if not verdict["keep"]:
-                filtered_count += 1
-                discard_files(post)
-                print(f"  Bỏ qua {post_id}: {verdict['reason']}", flush=True)
-                record_discovery(db, source, post, "filtered", seen_count, verdict["reason"])
-                continue
-
         # SQLite commit ngay: lỗi tải ảnh/OCR hoặc Ctrl+C về sau vẫn giữ nội dung này.
         save_post(db, post)
         record_discovery(db, source, post, "saved", seen_count)
@@ -223,18 +185,16 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
         print(f"  Đã lưu {post_id} vào SQLite", flush=True)
 
         try:
-            comments = prefetched_comments
-            if comments is None:
-                comments = await scrape_top_comments(context, post["url"], options.max_comments)
+            comments = await scrape_top_comments(context, post["url"], comment_limit)
             post["top_comments"] = comments
 
             if comments:
                 save_post(db, post)
                 mark_comments_scanned(db, post_id, COMMENT_SCAN_VERSION)
-            mark_comment_quality(db, post_id, comments, options.max_comments)
+            mark_comment_quality(db, post_id, comments, comment_limit)
             if getattr(comments, "status", None) in {"error", "unavailable"}:
                 record_error(source.get("name", "unknown"), comments.reason)
-            if options.max_comments:
+            if comment_limit is None or comment_limit > 0:
                 print(f"  Đã lưu {len(comments)} bình luận cho {post_id}", flush=True)
 
         except Exception as error:
@@ -242,22 +202,20 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
             log.warning("Bước bổ sung bình luận/ảnh/OCR lỗi cho bài %s", post_id, exc_info=True)
             print(f"  Bỏ qua bước bổ sung bị lỗi ({type(error).__name__}); nội dung bài đã lưu.")
 
-        if not ocr_done:
-            try:
-                await read_images(context, post, ocr)
-            except Exception as error:
-                record_error(source.get("name", "unknown"), error)
-                log.warning("Bước ảnh/OCR lỗi cho bài %s", post_id, exc_info=True)
+        try:
+            await read_images(context, post, ocr)
+        except Exception as error:
+            record_error(source.get("name", "unknown"), error)
+            log.warning("Bước ảnh/OCR lỗi cho bài %s", post_id, exc_info=True)
         if post.get("media") or post.get("image_files") or post.get("ocr"):
             save_post(db, post)
         await read_comment_images(context, db, post_id, ocr)
 
     print(
         f"  Đã lưu mới: {saved_count}; bài đã có: {skipped_count}; "
-        f"bài bổ sung bình luận: {updated_count}"
-        + (f"; bị bộ lọc dấu hiệu loại: {filtered_count}" if gate is not None else ""),
+        f"bài bổ sung bình luận: {updated_count}",
         flush=True,
     )
     # Thống kê để đo hiệu quả từ khóa/nguồn (worker ghi vào keywords.stats / sources).
     return {"seen": seen_count, "saved": saved_count, "existing": skipped_count,
-            "filtered": filtered_count, "filter_enabled": gate is not None}
+            "filtered": filtered_count, "filter_enabled": False}

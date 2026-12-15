@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import patch
 
 from fb_scraper.web.server import AppServer
-from fb_scraper.web.sources import RunRequest, build_plan
+from fb_scraper.web.collection.sources import RunRequest, build_plan
 from fb_scraper.storage import database as storage
 from tests.persistence_fixtures import PersistenceFixture
 
@@ -24,6 +24,7 @@ class FakeJobs:
             raise RuntimeError("Đang có một lượt chạy.")
         self.configs.append(config)
         self.current = {"id": "test-job", "status": "running", "action": config.get("action", "collect"),
+                        "analysis_mode": config.get("analysis_mode", "none"),
                         "completed": 0, "total": len(config.get("plan", [])), "label": "Nguồn thử nghiệm",
                         "logs": ["Nhật ký thử nghiệm"], "started_at": "2026-11-18T00:00:00Z"}
         return "test-job"
@@ -60,6 +61,10 @@ class SourcePlanTests(unittest.TestCase):
         for kwargs in ({"max_posts": 0}, {"max_posts": "20"}, {"max_comments": -1}, {"command": "anything"}):
             with self.assertRaises(ValueError):
                 RunRequest(sources="test", **kwargs)
+        for model in ("invalid model", "", ["auto"], "http://localhost:31415/v1?private=key"):
+            with self.assertRaises(ValueError):
+                RunRequest(sources="test", analysis_mode="ai", ai_model=model)
+        self.assertEqual(RunRequest(sources="test", analysis_mode="ai", ai_model="auto:scam-deep").ai_model, "auto:scam-deep")
         with self.assertRaises(ValueError):
             build_plan(RunRequest(sources="\n".join(str(index) for index in range(51))))
 
@@ -95,26 +100,21 @@ class WebHTTPTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(self.request("/../.env")[0], 404)
 
     def test_start_routes_mixed_sources_and_serializes_runs(self):
-        payload = {"sources": "Python\nhttps://www.facebook.com/groups/123", "max_posts": 3, "max_comments": 2}
+        payload = {"analysis_mode": "none", "sources": "Python\nhttps://www.facebook.com/groups/123", "max_posts": 3, "max_comments": 2}
         self.assertEqual(self.request("/api/run", payload)[0], 202)
         self.assertEqual([source["kind"] for source in self.jobs.configs[0]["plan"]], ["keyword", "group"])
         self.assertEqual(self.request("/api/run", payload)[0], 409)
         self.assertEqual(self.request("/api/stop", {})[0], 200)
         self.assertEqual(self.jobs.current["status"], "cancelled")
 
-    def test_analysis_routes_only_render_controls_for_the_requested_page(self):
-        status,body=self.request("/analysis/check")
-        self.assertEqual(status,200)
-        self.assertIn(b'id="check-form"',body)
-        self.assertNotIn(b'id="settings-form"',body)
-        self.assertNotIn(b'id="analysis-tools"',body)
-        status,body=self.request("/analysis/settings")
-        self.assertEqual(status,200)
-        self.assertIn(b'id="settings-form"',body)
-        self.assertNotIn(b'id="rules-table"',body)
-        self.assertNotIn(b'id="check-form"',body)
-        self.assertEqual(self.request("/analysis/unknown")[0],404)
-        self.assertEqual(self.request("/analysis/../settings")[0],404)
+    def test_all_comments_flag_is_validated_and_forwarded_to_worker(self):
+        for value in ("true", 1, None):
+            self.assertEqual(self.request("/api/run", {"sources":"test", "analysis_mode":"none", "all_comments":value})[0], 400)
+        self.assertEqual(self.jobs.configs, [])
+        status, _ = self.request("/api/run", {"sources":"test", "analysis_mode":"none", "max_comments":0, "all_comments":True})
+        self.assertEqual(status, 202)
+        self.assertTrue(self.jobs.configs[0]["options"]["all_comments"])
+
 
     def test_media_route_serves_saved_images_and_rejects_outside_paths(self):
         db = storage.init_db()
@@ -156,7 +156,6 @@ class WebHTTPTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(self.request("/api/posts/missing")[0], 404)
 
     def test_combined_post_filters_apply_before_pagination_and_detail_has_risk(self):
-        from fb_scraper.analysis.pipeline import run_analysis
         db = storage.init_db()
         self.addCleanup(db.close)
         for key, source, content in [("a", "nguồn A", "Tuyển cộng tác viên nạp tiền trước để nhận việc"),
@@ -164,16 +163,15 @@ class WebHTTPTests(PersistenceFixture, unittest.TestCase):
                                      ("c", "nguồn A", "Bóng đá cuối tuần")]:
             storage.save_post(db, {"post_id": key, "source_ref": "https://www.facebook.com/" + ("exampleA" if source == "nguồn A" else "exampleB"),
                                    "source_label": source, "text": content})
-        run_analysis(db)
         all_posts = json.loads(self.request("/api/posts")[1])
         self.assertEqual(len(all_posts["sources"]), 2)
         item = next(row for row in all_posts["items"] if row["post_id"] == "c")
         source_id = item["source_id"]
-        result = json.loads(self.request(f"/api/posts?source={source_id}&level=LOW&q=B%C3%B3ng&limit=1")[1])
+        result = json.loads(self.request(f"/api/posts?source={source_id}&level=UNASSESSED&q=B%C3%B3ng&limit=1")[1])
         self.assertEqual([row["post_id"] for row in result["items"]], ["c"])
         self.assertEqual(result["total"], 1)
-        self.assertEqual(json.loads(self.request("/api/posts/c")[1])["risk"], item["risk"])
-        self.assertEqual(json.loads(self.request("/api/posts?level=UNASSESSED")[1])["total"], 0)
+        self.assertEqual(json.loads(self.request("/api/posts/c")[1])["analysis_methods"], [])
+        self.assertEqual(json.loads(self.request("/api/posts?level=UNASSESSED")[1])["total"], 3)
         for query in ("source=-1", "source=anything", "level=INVALID"):
             self.assertEqual(self.request(f"/api/posts?{query}")[0], 400)
 

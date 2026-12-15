@@ -7,7 +7,7 @@ from fb_scraper.common.page_actions import expand_see_more, human_pause, open_pa
 from fb_scraper.common.content import is_collapsed_text
 from fb_scraper.posts.details import complete_post
 from fb_scraper.common.urls import POST_URL_JS, is_login_url
-from fb_scraper.posts.labels import COMMENT_LABEL_JS
+from fb_scraper.common.content import COMMENT_LABEL_JS
 from fb_scraper.posts.parser import parse_article
 from fb_scraper.storage.crawl_store import record_error
 
@@ -54,23 +54,24 @@ EXTRACT_JS = r"""
     }
     return text.trim();
   };
+  const hasPostLink = node => [...node.querySelectorAll('a[href]')].some(a => postLink(a.href));
 
   function findRoots() {
+    // role=article cũng có ở khối không phải bài; không để chúng che mất feed hợp lệ.
     const articles = [...document.querySelectorAll('div[role="article"]')].filter(el =>
-      el.innerText.trim() && !el.parentElement.closest('[role="article"]') &&
+      el.getClientRects().length && el.innerText.trim() && hasPostLink(el) && !el.parentElement.closest('[role="article"]') &&
       !commentLabel.test(el.getAttribute('aria-label') || ''));
     if (articles.length) return articles;
 
     // Trang tìm kiếm/nhóm mới: mỗi bài là một thẻ con trực tiếp của role=feed.
     const feedItems = [...document.querySelectorAll('[role="feed"] > *')].filter(el =>
-      el.innerText.trim().length >= 20 && el.querySelectorAll('[role="button"]').length >= 3);
+      el.getClientRects().length && el.innerText.trim().length >= 20 && hasPostLink(el) && el.querySelectorAll('[role="button"]').length >= 3);
     if (feedItems.length) return feedItems;
 
     const fromMessages = new Set();
     for (const message of document.querySelectorAll(MESSAGE)) {
       for (let node = message; node && node !== document.body; node = node.parentElement) {
-        const hasPostLink = [...node.querySelectorAll('a[href]')].some(a => postLink(a.href));
-        if (hasPostLink && node.querySelectorAll('[role="button"]').length >= 3) {
+        if (hasPostLink(node) && node.querySelectorAll('[role="button"]').length >= 3) {
           fromMessages.add(node);
           break;
         }

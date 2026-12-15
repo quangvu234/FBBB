@@ -128,7 +128,7 @@ def ensure_local_chrome(timeout=20):
 
     command = local_launch_arguments()
     command.append("https://www.facebook.com/")
-    subprocess.Popen(command)
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -152,7 +152,7 @@ def open_chrome():
         if already_running:
             command = local_launch_arguments()
             command.append("https://www.facebook.com/")
-            subprocess.Popen(command)
+            subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         print("Đăng nhập Facebook trong cửa sổ này khi cần. Không cần đăng nhập Google hoặc bấm Allow.")
         return
@@ -171,5 +171,5 @@ def open_chrome():
         f"--profile-directory={profile}",
         "chrome://inspect/#remote-debugging",
     ]
-    subprocess.Popen(command)
+    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     print(f"Đã yêu cầu mở Chrome {profile}. Bật Remote debugging, giữ Chrome mở và chạy collector.")

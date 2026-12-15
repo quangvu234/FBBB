@@ -3,12 +3,11 @@ import json
 import sqlite3
 import unittest
 
-from fb_scraper.analysis import analytics, pipeline, store
+from fb_scraper.analysis import store
 from fb_scraper.common.identity import author_key
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.crawl_store import crawl_run, record_discovery, recover_interrupted
 from fb_scraper.storage.entity_store import list_entities
-from fb_scraper.storage.label_store import list_labels, set_label
 from tests.persistence_fixtures import PersistenceFixture
 
 
@@ -43,12 +42,11 @@ class ResearchStorageTests(PersistenceFixture, unittest.TestCase):
         for keyword in ("tuyển ctv", "nhận hoa hồng"):
             with crawl_run(self.db, {}):
                 record_discovery(self.db, {"name": "kw:" + keyword}, {"post_id": "1"}, "saved")
-        pipeline.run_analysis(self.db)
-        metrics = analytics.keyword_performance(self.db)
-        used = [row for row in metrics if row["keyword"] in {"tuyển ctv", "nhận hoa hồng"}]
+        metrics = store.keyword_performance(self.db)
+        norms = {store.keyword_norm(word) for word in ("tuyển ctv", "nhận hoa hồng")}
+        used = [row for row in metrics if store.keyword_norm(row["keyword"]) in norms]
         self.assertEqual(len(used), 2)
-        self.assertTrue(all(row["collected"] == 1 and row["seen"] == 1 for row in used))
-        self.assertEqual(analytics.overview(self.db)["posts"], 1)
+        self.assertTrue(all(row["collected"] == 1 and row["runs"] == 1 for row in used))
 
     def test_filtered_observation_survives_without_a_post_record(self):
         with crawl_run(self.db, {}) as run:
@@ -56,19 +54,6 @@ class ResearchStorageTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT posts_found,posts_filtered FROM crawl_runs WHERE id=?", (run.id,)).fetchone(), (1, 1))
         self.assertEqual(self.db.execute("SELECT count(*) FROM posts").fetchone()[0], 0)
 
-    def test_rescoring_appends_predictions_and_preserves_labels_and_snapshot(self):
-        identity = self.save()
-        pipeline.run_analysis(self.db)
-        pipeline.set_review(self.db, identity, "CONFIRMED_SCAM", "checked", labeler="r1")
-        first = self.db.execute("SELECT id,config_snapshot,input_snapshot FROM risk_assessments").fetchone()
-        store.update_rule(self.db, "J04", weight=1)
-        pipeline.run_analysis(self.db)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM risk_assessments").fetchone()[0], 2)
-        self.assertEqual(self.db.execute("SELECT count(*) FROM current_risk_assessments").fetchone()[0], 1)
-        self.assertEqual(self.db.execute("SELECT config_snapshot,input_snapshot FROM risk_assessments WHERE id=?", (first[0],)).fetchone(), first[1:])
-        self.assertEqual(json.loads(first[1])["settings"]["risk_thresholds"], {"medium": 25, "high": 60})
-        self.assertEqual(self.db.execute("SELECT review_status FROM current_risk_assessments").fetchone()[0], "CONFIRMED_SCAM")
-        self.assertNotIn("data_split", list_labels(self.db)[0])
 
 
 
@@ -80,24 +65,10 @@ class ResearchStorageTests(PersistenceFixture, unittest.TestCase):
         self.assertEqual(self.db.execute("SELECT comments_status FROM posts WHERE id=?", (identity,)).fetchone()[0], "partial")
 
 
-    def test_comment_removal_and_media_only_updates_invalidate_analysis(self):
-        identity = self.save()
-        storage.save_post(self.db, {"post_id": "1", "top_comments": [{"comment_id": "c", "text": "Lừa đảo"}]})
-        pipeline.run_analysis(self.db)
-        storage.clear_comments(self.db, "1")
-        self.assertEqual(pipeline.run_analysis(self.db)["analyzed"], 1)
-        context = self.db.execute("SELECT comment_context FROM post_analysis").fetchone()[0]
-        self.assertEqual(json.loads(context)["total"], 0)
-        from fb_scraper.storage.media_store import write_media
-        with self.db:
-            write_media(self.db, [{"ocr_text": "Zalo 0912345678"}], post_id=identity)
-        self.assertEqual(pipeline.run_analysis(self.db)["analyzed"], 1)
-        self.assertTrue(list_entities(self.db, "phone", "0912345678"))
 
     def test_entity_owners_constraints_index_and_comment_cascade(self):
         identity = self.save(text="STK: 123456789012. Telegram: @sample_user https://t.me/sample_user")
         storage.save_post(self.db, {"post_id": "1", "top_comments": [{"comment_id": "c", "text": "Zalo: 0912345678"}]})
-        pipeline.run_analysis(self.db)
         self.assertTrue(list_entities(self.db, "bank_account", "123456789012"))
         self.assertTrue(list_entities(self.db, "telegram", "sample_user"))
         with self.assertRaises(sqlite3.IntegrityError), self.db:

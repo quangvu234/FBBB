@@ -16,7 +16,7 @@ def same_ui_url(actual, expected):
 
 async def open_workspace(url):
     """Dùng lại tab đã có; giữ cả hai tab và Chrome khi ngắt kết nối điều khiển."""
-    async with browser_context() as context:
+    async with browser_context(isolated=False) as context:
         facebook = next((page for page in context.pages if urlparse(page.url).hostname in FACEBOOK_HOSTS), None)
         if facebook is None:
             facebook = await context.new_page()

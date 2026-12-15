@@ -1,8 +1,9 @@
 """Thao tác dùng chung trên một tab Facebook: mở trang, chờ ngẫu nhiên, mở nội dung bị thu gọn."""
 import asyncio
 import random
+import re
 
-from playwright.async_api import Page, TimeoutError as PlaywrightTimeoutError
+from playwright.async_api import Error as PlaywrightError, Page, TimeoutError as PlaywrightTimeoutError
 
 from fb_scraper.common.content import EXPAND_LABEL_RE, EXPAND_LABEL_SOURCE
 from fb_scraper.common.logs import get_logger
@@ -12,6 +13,15 @@ NAVIGATION_TIMEOUT = 45000
 READY_TIMEOUT = 20000
 # Vùng nội dung chính, hoặc form đăng nhập để không phải chờ hết giờ khi phiên đã hết hạn.
 READY_SELECTOR = '[role="main"], #login_form, form[action*="login"]'
+TRANSIENT_NETWORK_ERRORS = {
+    'ERR_INTERNET_DISCONNECTED', 'ERR_NETWORK_CHANGED', 'ERR_CONNECTION_RESET',
+    'ERR_CONNECTION_CLOSED', 'ERR_CONNECTION_TIMED_OUT', 'ERR_NAME_NOT_RESOLVED',
+}
+
+
+def navigation_error_code(error):
+    match = re.search(r'\bnet::(ERR_[A-Z0-9_]+)\b', str(error))
+    return match.group(1) if match else None
 
 
 async def open_page(page: Page, url, *, timeout=NAVIGATION_TIMEOUT, ready_timeout=READY_TIMEOUT,
@@ -28,11 +38,17 @@ async def open_page(page: Page, url, *, timeout=NAVIGATION_TIMEOUT, ready_timeou
         try:
             response = await page.goto(url, wait_until="commit", timeout=timeout)
             break
-        except PlaywrightTimeoutError:
-            if attempt == attempts:
+        except PlaywrightError as error:
+            code = navigation_error_code(error)
+            if attempt == attempts or not (isinstance(error, PlaywrightTimeoutError) or code in TRANSIENT_NETWORK_ERRORS):
                 raise
-            log.warning("Hết thời gian mở %s (lần %s); thử lại", url, attempt)
-            print(f"  Facebook phản hồi chậm; thử mở lại {url}", flush=True)
+            if code:
+                log.warning('Chrome lỗi mạng %s khi mở nguồn (lần %s); thử lại', code, attempt)
+                print(f'  Chrome lỗi kết nối ({code}); thử mở lại nguồn sau 1 giây ({attempt + 1}/{attempts}).', flush=True)
+                await asyncio.sleep(1)
+            else:
+                log.warning("Hết thời gian mở %s (lần %s); thử lại", url, attempt)
+                print(f"  Facebook phản hồi chậm; thử mở lại {url}", flush=True)
     try:
         await page.wait_for_selector(ready_selector, state="attached", timeout=ready_timeout)
     except PlaywrightTimeoutError:

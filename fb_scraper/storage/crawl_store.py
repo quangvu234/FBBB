@@ -40,11 +40,6 @@ class CrawlRun:
             self.db.execute("UPDATE crawl_runs SET errors=?,error_details=? WHERE id=?",
                             (len(self.errors), json_text(self.errors), self.id))
 
-    def snapshot_filter(self, rules, settings, digest):
-        self.config["filter_snapshot"] = {"rules": rules, "settings": settings, "ruleset_hash": digest}
-        with self.db:
-            self.db.execute("UPDATE crawl_runs SET config=? WHERE id=?", (json_text(self.config), self.id))
-
     def source_finished(self, source, ok):
         self.source_results[str(source)] = bool(ok)
         with self.db:
@@ -147,17 +142,6 @@ def list_runs(db, limit=50):
             item[field] = json.loads(item[field])
         result.append(item)
     return result
-
-
-def assessment_history(db, post_id):
-    cursor = db.execute("SELECT * FROM risk_assessments WHERE post_id=? ORDER BY id DESC", (post_id,))
-    rows = []
-    for row in cursor:
-        item = as_dict(cursor, row)
-        for field in ("matched_rules", "evidence", "context", "config_snapshot", "input_snapshot"):
-            item[field] = json.loads(item[field])
-        rows.append(item)
-    return rows
 
 
 def recover_interrupted(db):

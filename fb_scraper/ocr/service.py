@@ -38,6 +38,8 @@ def process_media(db, engine, *, post_key=None, force=False):
         with db:
             db.execute("UPDATE media SET ocr_text=?,file_hash=coalesce(?,file_hash),metadata=? WHERE id=?",
                        (old_text if status == "error" else result["text"], digest, json_text(metadata), identity))
+            from fb_scraper.storage.entity_store import refresh_entities
+            refresh_entities(db, post_id)
         if post_id not in stats["post_ids"]:
             stats["post_ids"].append(post_id)
         print(f"OCR media #{identity}: {status}, {len(result.get('text', ''))} ký tự", flush=True)

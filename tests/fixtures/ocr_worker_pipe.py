@@ -12,7 +12,7 @@ from fb_scraper.browser import connection
 from fb_scraper.common import ocr
 from fb_scraper.posts import pipeline
 from fb_scraper.storage import database as storage
-from fb_scraper.web import worker
+from fb_scraper.web.collection import worker
 
 
 def load_native_runtime(**_kwargs):

@@ -65,7 +65,7 @@ async def read_snapshot(page, url):
 
 
 # Đọc trang chính và Giới thiệu trong cùng tab; không bấm theo dõi/tham gia nhóm.
-async def scrape_entity(page, url, kind):
+async def scrape_entity(page, url, kind, *, minimal=False):
     """Đọc trang chính, trang Giới thiệu và các tab thông tin đang còn thiếu."""
     base_url = canonical_entity_url(url, kind)
     if not base_url:
@@ -81,6 +81,10 @@ async def scrape_entity(page, url, kind):
 
     snapshots = [first_snapshot]
     partial = False
+    if minimal and kind == 'group':
+        preliminary = parse_entity(resolved_url, kind, snapshots, source_url=url)
+        if preliminary.get('privacy') in {'public', 'private'}:
+            return preliminary
 
     try:
         about_url = entity_about_url(resolved_url, kind)

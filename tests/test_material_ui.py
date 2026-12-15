@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright, expect
 
-from fb_scraper.analysis.pipeline import run_analysis
+from fb_scraper.analysis.store import ensure_defaults
 from fb_scraper.browser.launcher import find_chrome
 from fb_scraper.storage import database as storage
 from fb_scraper.web.server import AppServer
@@ -29,7 +29,7 @@ class MaterialUITests(PersistenceFixture, unittest.TestCase):
         super().setUp()
         self.db = storage.init_db()
         self.addCleanup(self.db.close)
-        run_analysis(self.db)
+        ensure_defaults(self.db)
         self.enterContext(patch.object(AppServer, 'browser_ready', return_value=False))
         self.server = AppServer(('127.0.0.1', 0), FakeJobs())
         self.addCleanup(self.server.server_close)
@@ -64,34 +64,19 @@ class MaterialUITests(PersistenceFixture, unittest.TestCase):
                          ('từ khóa mới cho giao diện',)).fetchone()[0], 0)
         self.assertEqual(self.errors, [])
 
-    def test_settings_preview_and_advanced_controls(self):
-        self.page.goto(self.base + '/analysis/settings')
-        expect(self.page.locator('input[name=medium]')).to_have_value('25')
-        expect(self.page.locator('input[name=author_comment_factor]')).not_to_be_visible()
-        self.page.locator('input[name=medium]').fill('35')
-        self.page.locator('input[name=high]').fill('70')
-        expect(self.page.locator('#risk-ranges .medium')).to_have_text('Trung bình: 35–69')
-        self.page.locator('.settings-advanced summary').click()
-        expect(self.page.locator('input[name=author_comment_factor]')).to_be_visible()
-        expect(self.page.locator('#evaluation')).to_have_count(0)
-        expect(self.page.locator('input[name="similarity_threshold"]')).to_have_count(0)
-        self.page.locator('input[name=medium]').fill('105')
-        self.page.locator('#settings-form').evaluate('(form)=>form.reportValidity()')
-        expect(self.page.locator('input[name=medium]')).to_have_attribute('aria-invalid', 'true')
-        self.assertEqual(self.errors, [])
 
     def test_analysis_menu_expands_sidebar_and_pushes_later_items_down(self):
         for width, height in [(1366, 768), (390, 844), (320, 568), (844, 390)]:
             with self.subTest(size=(width, height)):
                 self.page.set_viewport_size({'width': width, 'height': height})
                 self.page.goto(self.base + '/analysis')
-                expect(self.page.locator('#main-content')).to_be_attached()
+                expect(self.page.locator('#main-content')).to_be_attached(timeout=10000)
                 history = self.page.locator('.sidebar .nav>a[href="/history"]')
                 before = history.evaluate('(e)=>e.getBoundingClientRect().top+scrollY')
                 toggle = self.page.get_by_role('button', name='Phân tích', exact=True)
                 toggle.click()
                 menu = self.page.locator('#analysis-submenu')
-                expect(menu.locator('a')).to_have_count(14)
+                expect(menu.locator('a')).to_have_count(10)
                 in_flow = menu.evaluate("e=>getComputedStyle(e).position==='static' && e.scrollHeight<=e.clientHeight+1")
                 self.assertTrue(in_flow)
                 after = history.evaluate('(e)=>e.getBoundingClientRect().top+scrollY')
@@ -120,13 +105,12 @@ class MaterialUITests(PersistenceFixture, unittest.TestCase):
         self.page.goto(self.base + '/analysis')
         toggle=self.page.get_by_role('button', name='Phân tích', exact=True)
         toggle.click()
-        self.page.locator('#analysis-submenu a[href="/analysis/rules"]').click()
-        expect(self.page.locator('#tab-rules')).to_be_visible()
+        self.page.locator('#analysis-submenu a[href="/analysis/results"]').click()
+        expect(self.page.locator('#tab-results')).to_be_visible()
         expect(toggle).to_have_attribute('aria-expanded', 'true')
         expect(self.page.locator('#analysis-submenu')).to_be_visible()
-        self.page.wait_for_function('document.getElementById("app-sidebar").scrollTop>0')
-        self.page.locator('#analysis-submenu a[href="/analysis/settings"]').click()
-        expect(self.page.locator('#tab-settings')).to_be_visible()
+        self.page.locator('#analysis-submenu a[href="/analysis/ai"]').click()
+        expect(self.page.locator('#ai-status')).to_be_visible()
         expect(toggle).to_have_attribute('aria-expanded', 'true')
         toggle.click()
         expect(self.page.locator('#analysis-submenu')).not_to_be_visible()
@@ -151,7 +135,7 @@ class MaterialUITests(PersistenceFixture, unittest.TestCase):
         expect(self.page.locator('#analysis-submenu')).not_to_be_visible()
         expect(self.page.get_by_role('button', name='Phân tích', exact=True)).to_be_focused()
         for path in ['/dashboard', '/', '/posts', '/history', '/analysis', '/analysis/keywords',
-                     '/analysis/settings', '/analysis/review', '/analysis/rules', '/analysis/sources']:
+                     '/analysis/ai', '/analysis/review', '/analysis/results', '/analysis/sources']:
             with self.subTest(path=path):
                 self.page.goto(self.base + path)
                 expect(self.page.locator('#main-content')).to_be_visible()

@@ -6,8 +6,7 @@ import unittest
 from unittest.mock import AsyncMock, patch
 from urllib.parse import parse_qs, urlparse
 
-from fb_scraper.analysis import analytics, monitor, pipeline as analysis_pipeline, store
-from fb_scraper.analysis.gate import ScamGate
+from fb_scraper.analysis import monitor, store
 from fb_scraper.common.models import CollectionOptions
 from fb_scraper.posts import collector, pipeline
 from fb_scraper.storage import database as storage
@@ -36,16 +35,8 @@ class GateTests(PersistenceFixture, unittest.IsolatedAsyncioTestCase):
         self.db = storage.init_db()
         self.addCleanup(self.db.close)
 
-    def test_gate_keeps_scam_and_pitch_but_drops_review_warning_and_single_weak_signal(self):
-        gate = ScamGate(self.db)
-        self.assertTrue(gate.check(SCAM)["keep"])
-        self.assertTrue(gate.check(PITCH)["keep"])  # J09 + C05 + C01… nhiều nhóm dấu hiệu độc lập
-        self.assertFalse(gate.check(REVIEW)["keep"])
-        self.assertIn("một dấu hiệu yếu", gate.check(REVIEW)["reason"])
-        self.assertFalse(gate.check(WARNING)["keep"])
-        self.assertTrue(gate.check("Việc làm tại nhà, đơn giản.", ["NẠP TIỀN KÍCH HOẠT NHIỆM VỤ NHẬN HOA HỒNG"])["keep"])
 
-    async def test_pipeline_skips_filtered_posts_and_reports_counts(self):
+    async def test_pipeline_keeps_all_posts_without_a_rule_filter(self):
         posts = [{"post_id": "a", "url": "https://www.facebook.com/x/posts/1", "text": SCAM, "author": "A"},
                  {"post_id": "b", "url": "https://www.facebook.com/x/posts/2", "text": REVIEW, "author": "B"},
                  {"post_id": "c", "url": "https://www.facebook.com/x/posts/3", "text": WARNING, "author": "C"}]
@@ -54,13 +45,13 @@ class GateTests(PersistenceFixture, unittest.IsolatedAsyncioTestCase):
             for post in posts:
                 yield dict(post)
 
-        options = CollectionOptions(max_posts=3, max_comments=0, scam_filter=True)
+        options = CollectionOptions(max_posts=3, max_comments=0, )
         with patch.object(pipeline, "iter_source_posts", new=source), \
              patch.object(pipeline, "scrape_top_comments", new=AsyncMock(return_value=[])), \
              patch.object(pipeline, "download_images", new=AsyncMock(return_value=[])):
             stats = await pipeline.collect_source_posts(None, None, self.db, {"name": "kw:x"}, options)
-        self.assertEqual(storage.known_ids(self.db), {"a"})
-        self.assertEqual((stats["seen"], stats["saved"], stats["filtered"]), (3, 1, 2))
+        self.assertEqual(storage.known_ids(self.db), {"a", "b", "c"})
+        self.assertEqual((stats["seen"], stats["saved"], stats["filtered"]), (3, 3, 0))
 
     async def test_filter_off_keeps_everything(self):
         async def source(*args):
@@ -73,23 +64,6 @@ class GateTests(PersistenceFixture, unittest.IsolatedAsyncioTestCase):
                                                         CollectionOptions(max_posts=1))
         self.assertEqual((stats["saved"], stats["filtered"], stats["filter_enabled"]), (1, 0, False))
 
-    async def test_verified_author_comment_is_checked_before_filtered_post_is_discarded(self):
-        async def source(*args):
-            yield {"post_id": "author-pitch", "url": "https://www.facebook.com/a/posts/123",
-                   "author_url": "https://www.facebook.com/profile.php?id=42", "text": "Tuyển CTV làm online"}
-        comments = [{"comment_id": "c", "author_url": "https://www.facebook.com/groups/1/user/42/",
-                     "text": "Nạp tiền làm nhiệm vụ nhận hoa hồng. Ib Zalo 0912345678."}]
-        with patch.object(pipeline, "iter_source_posts", new=source), \
-             patch.object(pipeline, "scrape_top_comments", new=AsyncMock(return_value=comments)) as scrape, \
-             patch.object(pipeline, "download_images", new=AsyncMock(return_value=[])):
-            result = await pipeline.collect_source_posts(None, None, self.db, {"name": "kw:x"},
-                       CollectionOptions(max_posts=1, max_comments=1, scam_filter=True))
-        self.assertEqual(result["saved"], 1)
-        self.assertEqual(result["filtered"], 0)
-        scrape.assert_awaited_once()
-        self.assertEqual(self.db.execute("SELECT count(*) FROM comments").fetchone()[0], 1)
-        analysis_pipeline.run_analysis(self.db)
-        self.assertGreaterEqual(self.db.execute("SELECT risk_score FROM current_risk_assessments").fetchone()[0], 25)
 
 
 class KeywordPerformanceTests(PersistenceFixture, unittest.TestCase):
@@ -99,21 +73,6 @@ class KeywordPerformanceTests(PersistenceFixture, unittest.TestCase):
         self.addCleanup(self.db.close)
         store.ensure_defaults(self.db)
 
-    def test_stats_accumulate_and_yield_is_computed(self):
-        keyword = "tuyển ctv chốt đơn tại nhà"
-        plan = {"kind": "keyword", "mode": "keyword", "value": keyword}
-        monitor.record_status(self.db, plan, True, stats={"seen": 10, "saved": 2, "filtered": 8})
-        monitor.record_status(self.db, plan, True, stats={"seen": 5, "saved": 1, "filtered": 4})
-        for number, text in enumerate((SCAM, PITCH, REVIEW)):
-            storage.save_post(self.db, {"post_id": f"k{number}", "text": text, "source": f"kw:{keyword}",
-                                        "source_ref": "https://www.facebook.com/p"})
-        analysis_pipeline.run_analysis(self.db)
-        row = next(item for item in analytics.keyword_performance(self.db) if item["keyword"] == keyword)
-        self.assertEqual((row["runs"], row["seen"], row["filtered"], row["collected"]), (2, 15, 12, 3))
-        self.assertEqual(row["yield"], round(row["flagged"] / 3, 3))
-        self.assertGreaterEqual(row["flagged"], 1)
-        stats = json.loads(self.db.execute("SELECT stats FROM keywords WHERE keyword=?", (keyword,)).fetchone()[0])
-        self.assertTrue(stats["last"]["ok"])
 
     def test_default_keyword_is_disabled_not_deleted(self):
         identity = self.db.execute("SELECT id FROM keywords WHERE origin='default' LIMIT 1").fetchone()[0]

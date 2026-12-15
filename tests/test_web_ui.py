@@ -29,6 +29,8 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
         self.jobs = FakeJobs()
         self.enterContext(patch.object(AppServer, "browser_ready", return_value=False))
         self.server = AppServer(("127.0.0.1", 0), self.jobs)
+        # Chờ handler đóng SQLite trước khi PersistenceFixture xóa database tạm.
+        self.server.daemon_threads = False
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
@@ -40,6 +42,7 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
     def open(self):
         self.page.goto(f"http://127.0.0.1:{self.server.server_port}")
         expect(self.page.locator("#browser-state")).to_have_text("Chrome chưa được mở")
+        self.page.locator('input[name="analysis_mode"][value="ai"]').uncheck()
 
     def test_enter_mixed_sources_start_and_stop(self):
         self.open()
@@ -84,10 +87,9 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
         with event.value.path().open(encoding="utf-8-sig",newline="") as handle:
             rows = list(csv.reader(handle))
         self.assertIn(["Thống kê","Bài viết","1",""],rows)
-        self.assertIn(["Trang","'=TEST","1","1"],rows)
-        self.page.get_by_role("link",name="Duyệt bài").click()
-        expect(self.page.locator("#risk-summary")).to_have_text("1 bài phù hợp")
-        expect(self.page.locator("#filter-scope")).to_contain_text("=TEST")
+        self.assertIn(["Trang","'=TEST","1","0"],rows)
+        self.page.goto(f"http://127.0.0.1:{self.server.server_port}/analysis/results")
+        expect(self.page.locator("#result-count")).to_have_text("2")
         self.assertEqual(self.errors, [])
 
     def test_page_mode_and_invalid_url_feedback(self):
@@ -169,7 +171,7 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
         expect(self.page.locator('.article-content .detail-text')).to_have_text('Bài thử 2')
         self.page.get_by_role('tab', name='Ảnh & OCR').click()
         expect(self.page.locator('.article-content')).to_contain_text('Chưa có ảnh')
-        self.page.locator('#level-filter').select_option('HIGH')
+        self.page.locator('#level-filter').select_option('scam')
         expect(self.page.locator('#empty-results')).to_be_visible()
         self.page.locator('#level-filter').select_option('UNASSESSED')
         expect(self.page.locator('.post-row')).to_have_count(1)
@@ -182,53 +184,6 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
         expect(self.page.locator('#article-pane')).not_to_be_visible()
         self.assertEqual(self.errors, [])
 
-    def test_analysis_tools_evidence_and_review_save(self):
-        from fb_scraper.analysis import pipeline
-        db = storage.init_db()
-        self.addCleanup(db.close)
-        storage.save_post(db, {'post_id':'risk', 'text':'Tuyển cộng tác viên làm nhiệm vụ online. Nạp tiền để nhận việc, cam kết lợi nhuận 50% mỗi tháng. Zalo 0912345678.'})
-        pipeline.run_analysis(db)
-        self.page.goto(f"http://127.0.0.1:{self.server.server_port}/analysis")
-        expect(self.page.locator('#priority .priority-item')).to_have_count(1)
-        expect(self.page.locator('.evidence-preview-table tbody tr').first).to_be_visible()
-        self.page.get_by_role('button',name='Phân tích',exact=True).click()
-        for name in ['check','actors','entities','rules','settings','keywords','expansion','sources','import','runs']:
-            self.page.locator(f'#analysis-submenu a[href="/analysis/{name}"]').click()
-            expect(self.page.locator(f'#tab-{name}')).to_be_visible()
-            expect(self.page.locator('#analysis-submenu a[aria-current=page]')).to_have_attribute('href',f'/analysis/{name}')
-            self.assertEqual(self.page.locator('#analysis-tools').count(),0)
-            if name!='check':
-                self.assertEqual(self.page.locator('#check-form').count(),0)
-        self.page.locator('#analysis-submenu a[href="/analysis"]').click()
-        self.page.get_by_role('button',name='Duyệt bài & xem đầy đủ').click()
-        expect(self.page.locator('#post-dialog')).to_be_visible()
-        expect(self.page.locator('.labeling-advanced')).not_to_have_attribute('open','')
-        expect(self.page.get_by_label('Người duyệt',exact=True)).not_to_be_visible()
-        expect(self.page.get_by_label('Phân chia dữ liệu',exact=True)).to_have_count(0)
-        expect(self.page.get_by_label('Phiên bản tiêu chí',exact=True)).to_have_count(0)
-        expect(self.page.locator('#analysis-submenu a[href="/analysis/similar"]')).to_have_count(0)
-        expect(self.page.locator('#analysis-submenu a[href="/analysis/groq"]')).to_have_count(1)
-        self.page.get_by_role('tab',name='Nội dung bài',exact=True).click()
-        expect(self.page.locator('.reading-content')).to_contain_text('Tuyển cộng tác viên')
-        self.page.get_by_role('tab',name='Bằng chứng',exact=True).click()
-        self.page.locator('input[name="status"][value="NEEDS_INFO"]').check()
-        self.page.get_by_role('button', name='Lưu kết quả duyệt').click()
-        expect(self.page.locator('#post-detail .detail-summary')).to_contain_text('Cần thêm thông tin')
-        self.assertEqual(db.execute('SELECT review_status FROM current_risk_assessments').fetchone()[0], 'NEEDS_INFO')
-        self.page.keyboard.press('Escape')
-        self.page.locator('#kpis .kpi').nth(3).click()
-        expect(self.page.locator('#filter-review')).to_have_value('REVIEWED')
-        expect(self.page.locator('#risk-summary')).to_have_text('1 bài phù hợp')
-        self.page.locator('#theme-toggle').click()
-        expect(self.page.locator('html')).to_have_attribute('data-theme','dark')
-        self.assertEqual(self.errors, [])
-        self.page.set_viewport_size({"width":390,"height":844})
-        expect(self.page.locator("#analysis-submenu")).not_to_be_visible()
-        self.page.get_by_role("button",name="Phân tích",exact=True).click()
-        expect(self.page.locator("#analysis-submenu")).to_be_visible()
-        self.page.locator('#analysis-submenu a[href="/analysis/sources"]').click()
-        expect(self.page.locator("#tab-sources")).to_be_visible()
-        expect(self.page.locator("#analysis-submenu")).not_to_be_visible()
 
     def test_independent_keyword_source_and_import_forms(self):
         db=storage.init_db()
@@ -245,10 +200,13 @@ class WebUITests(PersistenceFixture, unittest.TestCase):
         expect(self.page.locator("#sources-table tbody")).to_contain_text("test.page")
         self.page.locator("#monitor-options input[name=max_posts]").fill("3")
         self.page.locator("#monitor-options input[name=ocr]").check()
+        self.page.locator("#monitor-options input[name=all_comments]").check()
+        expect(self.page.locator("#monitor-options input[name=max_comments]")).to_be_disabled()
         self.page.locator("#collect-monitored").click()
         expect(self.page.locator("#toast")).to_contain_text("nguồn theo dõi")
         self.assertEqual(self.jobs.configs[0]["options"]["max_posts"],3)
         self.assertTrue(self.jobs.configs[0]["options"]["ocr"])
+        self.assertTrue(self.jobs.configs[0]["options"]["all_comments"])
         self.page.goto(base+"/analysis/import")
         self.page.locator("#import-form input[type=file]").set_input_files({
             "name":"fixture.json","mimeType":"application/json",
