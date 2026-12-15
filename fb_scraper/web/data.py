@@ -34,8 +34,8 @@ def summary():
                 "images": db.execute("SELECT COUNT(*) FROM media WHERE media_type IN ('image','gif')").fetchone()[0]}
 
 
-def list_posts(query="", offset=0, limit=12, *, level="", source=""):
-    if level not in {"", "HIGH", "MEDIUM", "LOW", "UNASSESSED"}:
+def list_posts(query="", offset=0, limit=12, *, level="", source="", scope=None):
+    if level not in {"", "scam", "legit", "uncertain", "UNASSESSED", "stale"}:
         raise ValueError("Mức rủi ro không hợp lệ.")
     if source and (not source.isdigit() or int(source) < 1):
         raise ValueError("Nguồn không hợp lệ.")
@@ -44,42 +44,52 @@ def list_posts(query="", offset=0, limit=12, *, level="", source=""):
             return {"items": [], "total": 0}
         where = "WHERE instr(casefold(coalesce(p.content,'') || ' ' || coalesce(p.author,'') || ' ' || s.source_label || ' ' || p.metadata), ?) > 0"
         params = [query.casefold()]
-        if level:
-            where += " AND r.post_id IS NULL" if level == "UNASSESSED" else " AND r.risk_level=?"
-            if level != "UNASSESSED":
-                params.append(level)
+        current = "a.data_version=p.data_version AND json_extract(CASE WHEN json_valid(a.result) THEN a.result ELSE '{}' END,'$.suggested_label') IN ('scam','legit','uncertain')"
+        if level == "UNASSESSED":
+            where += " AND a.id IS NULL"
+        elif level == "stale":
+            where += " AND a.id IS NOT NULL AND NOT coalesce((" + current + "),0)"
+        elif level:
+            where += " AND (" + current + ") AND json_extract(a.result,'$.suggested_label')=?"
+            params.append(level)
         if source:
             where += " AND p.source_id=?"
             params.append(int(source))
-        base = "FROM posts p JOIN sources s ON s.id=p.source_id LEFT JOIN current_risk_assessments r ON r.post_id=p.id " + where
+        if scope:
+            ids = scope.get("ids", [""])[0]
+            if ids:
+                values = ids.split(",")
+                if len(values) > 1000 or any(not value.isdigit() or int(value) < 1 for value in values):
+                    raise ValueError("Danh sách bài không hợp lệ.")
+                where += " AND p.id IN (" + ",".join("?" for _ in values) + ")"
+                params.extend(map(int, values))
+            if any(key in scope for key in ("period", "origin", "from", "to")):
+                from fb_scraper.web.dashboard.scope import Scope
+                selection = Scope.parse(scope)
+                clause, values = selection.posts()
+                where += " AND (" + clause + ")"
+                params.extend(values)
+        base = "FROM posts p JOIN sources s ON s.id=p.source_id LEFT JOIN groq_assessments a ON a.id=(SELECT max(x.id) FROM groq_assessments x WHERE x.post_id=p.id) " + where
         total = db.execute("SELECT COUNT(*) " + base, params).fetchone()[0]
         keys = db.execute("SELECT p.post_key " + base + " ORDER BY p.last_seen_at DESC,p.id DESC LIMIT ? OFFSET ?",
                           (*params, limit, offset)).fetchall()
         items = [post_view(post_record(db, key[0])) for key in keys]
-        _attach_risk(db, items)
+        _attach_analysis(db, items)
         sources = [{"id": identity, "label": label, "type": kind} for identity, label, kind in db.execute(
             "SELECT DISTINCT s.id,s.source_label,s.source_type FROM sources s JOIN posts p ON p.source_id=s.id ORDER BY s.source_label")]
         return {"items": items, "total": total, "sources": sources}
 
 
-def _attach_risk(db, items):
-    """Gắn điểm rủi ro (nếu bài đã được phân tích) để bảng bài viết hiện mức rủi ro ngay."""
-    if not items or not db.execute("SELECT 1 FROM sqlite_master WHERE name='current_risk_assessments'").fetchone():
-        return
-    marks = ",".join("?" * len(items))
-    risks = {row[0]: row[1:] for row in db.execute(
-        f"SELECT post_id, risk_score, risk_level,review_status FROM current_risk_assessments WHERE post_id IN ({marks})",
-        [item["id"] for item in items])}
-    for item in items:
-        if item["id"] in risks:
-            item["risk"] = {"score": risks[item["id"]][0], "level": risks[item["id"]][1], "review_status": risks[item["id"]][2]}
+def _attach_analysis(db, items):
+    from fb_scraper.web.assessment_status import attach
+    attach(db, items)
 
 
 def get_post(identity):
     with database() as db:
         post = storage.load_post(db, identity) if has_posts(db) else None
         if post:
-            _attach_risk(db, [post])
+            _attach_analysis(db, [post])
         return post
 
 
@@ -119,5 +129,6 @@ def crawl_history():
             result.append({"id": job_id or f"crawl:{identity}", "run_id": identity, "status": status,
                            "started_at": started, "finished_at": finished, "action": "collect",
                            "completed": total if status != "running" else 0, "total": total,
-                           "posts_found": found, "errors": errors})
+                           "posts_found": found, "errors": errors,
+                           "analysis_mode": config.get("analysis_mode", "none"), "analysis": config.get("analysis")})
         return result

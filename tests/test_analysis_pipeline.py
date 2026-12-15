@@ -1,11 +1,11 @@
-"""Kiểm tra migration v5, nhập dataset, pipeline tăng dần, duyệt, cấu hình luật, mở rộng từ khóa."""
+"""Kiểm tra migration v5, nhập dữ liệu, từ khóa tìm kiếm và nguồn theo dõi."""
 from contextlib import closing
 import json
 from pathlib import Path
 import sqlite3
 import unittest
 
-from fb_scraper.analysis import analytics, expansion, importer, monitor, pipeline, store
+from fb_scraper.analysis import importer, monitor, store
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.schema import SCHEMA_VERSION
 from tests.persistence_fixtures import PersistenceFixture
@@ -50,7 +50,6 @@ class PipelineTests(PersistenceFixture, unittest.TestCase):
 
     def imported(self):
         result = importer.import_file(self.db, SAMPLE)
-        pipeline.run_analysis(self.db)
         return result
 
     def test_import_normalizes_time_records_source_and_skips_duplicates(self):
@@ -79,60 +78,11 @@ class PipelineTests(PersistenceFixture, unittest.TestCase):
         key = self.db.execute("SELECT post_key FROM posts WHERE content LIKE 'Đầu tư%'").fetchone()[0]
         self.assertTrue(key.startswith("import:"))
 
-    def test_pipeline_is_incremental_keeps_raw_text_and_review_status(self):
-        self.imported()
-        self.assertEqual(pipeline.run_analysis(self.db)["analyzed"], 0)
-        raw = self.db.execute("SELECT content FROM posts WHERE post_key='demo-16'").fetchone()[0]
-        self.assertTrue(raw.startswith("tuyen ctv"))  # nội dung gốc không bị chuẩn hóa đè
-        post_id = self.db.execute("SELECT id FROM posts WHERE post_key='demo-01'").fetchone()[0]
-        pipeline.set_review(self.db, post_id, "CONFIRMED_SCAM", "Đã kiểm tra")
-        storage.save_post(self.db, {"post_id": "demo-01", "text": "Nội dung mới: nạp tiền nhận hoa hồng"})
-        self.assertEqual(pipeline.run_analysis(self.db)["analyzed"], 1)
-        status = self.db.execute("SELECT review_status FROM current_risk_assessments WHERE post_id=?", (post_id,)).fetchone()[0]
-        self.assertEqual(status, "CONFIRMED_SCAM")
-
-    def test_rule_changes_trigger_rescoring_and_customization_survives_defaults(self):
-        self.imported()
-        store.update_rule(self.db, "J04", weight=5)
-        store.update_rule(self.db, "C02", enabled=False)
-        self.assertEqual(pipeline.run_analysis(self.db)["analyzed"], 20)
-        store.ensure_defaults(self.db)
-        rules = {rule["rule_id"]: rule for rule in store.load_rules(self.db, enabled_only=False)}
-        self.assertEqual((rules["J04"]["weight"], rules["C02"]["enabled"]), (5, False))
-        matched = [json.loads(row[0]) for row in self.db.execute("SELECT matched_rules FROM current_risk_assessments")]
-        self.assertFalse(any("C02" in rules_ for rules_ in matched))
-
-    def test_ocr_and_comments_are_analyzed_separately(self):
-        storage.save_post(self.db, {"post_id": "p1", "text": "Việc làm online", "source_ref": "https://www.facebook.com/a",
-                                    "ocr": [{"text": "NẠP TIỀN KÍCH HOẠT NHIỆM VỤ"}],
-                                    "top_comments": [{"comment_id": "c1", "text": "Lừa đảo đấy, không rút được tiền"}]})
-        pipeline.run_analysis(self.db)
-        ocr, context = self.db.execute("SELECT ocr_text, comment_context FROM post_analysis").fetchone()
-        self.assertIn("NẠP TIỀN", ocr)
-        self.assertEqual(json.loads(context)["warning_mentions"], 1)
-        rules = json.loads(self.db.execute("SELECT matched_rules FROM current_risk_assessments").fetchone()[0])
-        self.assertIn("J04", rules)
 
 
-    def test_expansion_requires_confirmation(self):
-        self.imported()
-        before = {row["keyword"] for row in store.list_keywords(self.db)}
-        suggestions = expansion.suggest(self.db)
-        self.assertTrue(suggestions)
-        self.assertEqual({row["keyword"] for row in store.list_keywords(self.db)}, before)
-        pending = store.list_suggestions(self.db)
-        store.decide_suggestion(self.db, pending[0]["id"], True)
-        store.decide_suggestion(self.db, pending[1]["id"], False)
-        keywords = {row["keyword"] for row in store.list_keywords(self.db)}
-        self.assertIn(pending[0]["phrase"], keywords)
-        self.assertNotIn(pending[1]["phrase"], keywords)
-        self.assertNotIn(pending[1]["phrase"], [item["phrase"] for item in expansion.suggest(self.db)])
 
-    def test_text_expansion_extracts_meaningful_phrases(self):
-        found = {item["phrase"] for item in expansion.suggest(
-            self.db, text="Tuyển cộng tác viên online, nạp tiền để kích hoạt nhiệm vụ nhận hoa hồng.", save=False)}
-        self.assertTrue({"kích hoạt nhiệm vụ", "nhận hoa hồng", "nạp tiền"} <= found)
-        self.assertFalse(any("viên online nạp" in phrase for phrase in found))
+
+
 
     def test_keywords_crud_and_validation(self):
         store.ensure_defaults(self.db)
@@ -144,16 +94,6 @@ class PipelineTests(PersistenceFixture, unittest.TestCase):
         with self.assertRaises(ValueError):
             store.add_keyword(self.db, "x", "BAD")
 
-    def test_analytics_report_and_reused_contacts(self):
-        self.imported()
-        report = analytics.report(self.db, store.load_rules(self.db), store.get_settings(self.db))
-        self.assertEqual(report["overview"]["posts"], 20)
-        self.assertGreater(report["overview"]["flagged"], 0)
-        self.assertIn("không đại diện", report["disclaimer"])
-        phones = {item["value"] for item in report["reused"]["phones"]}
-        self.assertIn("0900000001", phones)
-        self.assertTrue(report["timeline"]["days"])
-        self.assertNotIn("similarity", report)
 
     def test_monitor_plan_and_status(self):
         store.ensure_defaults(self.db)

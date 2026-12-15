@@ -7,8 +7,8 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
-from fb_scraper.web.jobs import JobManager
-from fb_scraper.web import worker
+from fb_scraper.web.collection.jobs import JobManager
+from fb_scraper.web.collection import worker
 from fb_scraper.storage import database as storage
 from tests.persistence_fixtures import PersistenceFixture
 
@@ -32,7 +32,7 @@ class WebJobTests(unittest.TestCase):
         def launch(_args, **kwargs):
             return original([sys.executable, "-u", "-c", FAKE_WORKER], **kwargs)
 
-        self.enterContext(patch("fb_scraper.web.jobs.subprocess.Popen", side_effect=launch))
+        self.enterContext(patch("fb_scraper.web.collection.jobs.subprocess.Popen", side_effect=launch))
 
     def finished(self):
         deadline = time.monotonic() + 5

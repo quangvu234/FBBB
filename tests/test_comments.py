@@ -2,6 +2,7 @@
 import io
 import unittest
 from contextlib import redirect_stdout
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -61,8 +62,10 @@ class CommentTests(unittest.IsolatedAsyncioTestCase):
              patch.object(collector, "expand_see_more", new=AsyncMock()), \
              patch.object(collector, "expand_replies", new=AsyncMock(return_value=False)), \
              patch.object(collector, "load_more_comments", new=load_more):
-            result = await collector.scrape_top_comments(context, page.url, requested)
-        page.close.assert_awaited_once()
+            try:
+                result = await collector.scrape_top_comments(context, page.url, requested)
+            finally:
+                page.close.assert_awaited_once()
         return result, load_more
 
     async def test_loads_more_and_deduplicates_batches_to_requested_limit(self):
@@ -90,6 +93,39 @@ class CommentTests(unittest.IsolatedAsyncioTestCase):
         result, load_more = await self.scrape_fixture([first] * 4, 20)
         self.assertEqual(len(result), 1)
         self.assertEqual(load_more.await_count, 3)
+
+    async def test_all_comments_reads_until_exhausted_without_root_or_reply_cap(self):
+        snapshots = [[self.comment(index) for index in range(1, batch * 10 + 1)] for batch in range(1, 46)]
+        replies = []
+        for number in range(25):
+            reply = self.comment(1000 + number)
+            reply.update(is_reply=True, parent_comment_id="1", root_comment_id="1")
+            replies.append(reply)
+        last = snapshots[-1] + replies
+        snapshots.extend([last, last, last, last])
+        with redirect_stdout(io.StringIO()):
+            result, load_more = await self.scrape_fixture(snapshots, None)
+        self.assertEqual(len(result), 475)
+        self.assertEqual(sum(item["is_reply"] for item in result), 25)
+        self.assertGreaterEqual(load_more.await_count, 45)
+        self.assertEqual(len({item["comment_id"] for item in result}), 475)
+        self.assertEqual(result.reason, "no_more_visible_comments")
+
+    async def test_all_comments_preserves_results_on_later_browser_error(self):
+        result, _ = await self.scrape_fixture([[self.comment(1)], RuntimeError("navigation failed")], None)
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result.status, "error")
+
+    async def test_all_comments_remains_cancellable_and_closes_comment_tab(self):
+        with self.assertRaises(asyncio.CancelledError):
+            await self.scrape_fixture([[self.comment(1)], asyncio.CancelledError()], None)
+
+    def test_all_threads_preserve_every_reply_and_orphan(self):
+        records = [{"comment_id": "1", "text": "Root", "is_reply": False}]
+        records.extend({"comment_id": str(number), "text": "Reply", "is_reply": True,
+                        "root_comment_id": "1", "parent_comment_id": "1"} for number in range(2, 40))
+        records.append({"comment_id": "orphan", "text": "Reply", "is_reply": True})
+        self.assertEqual(collector.select_threads(records, None), records)
 
     def test_load_more_filter_does_not_match_send_or_reply_buttons(self):
         for name in ("Xem thêm bình luận", "View more comments", "Xem các bình luận trước",

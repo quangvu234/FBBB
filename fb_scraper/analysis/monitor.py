@@ -1,6 +1,6 @@
 """Quản lý nguồn nghiên cứu được phép truy cập và thu thập định kỳ.
 
-Tái sử dụng nguyên luồng thu thập của giao diện (web.worker.collect): cùng Chrome/hồ sơ đăng nhập,
+Tái sử dụng luồng thu thập của giao diện (web.collection.worker.collect): cùng Chrome/hồ sơ đăng nhập,
 cùng giới hạn nội dung công khai, nhóm chỉ thu thập khi xác định là Công khai. Không vượt CAPTCHA,
 đăng nhập hay giới hạn truy cập: nguồn lỗi được ghi collection_status='error' kèm thông báo.
 
@@ -22,8 +22,8 @@ SOURCE_FIELDS = ("id", "source_type", "source_label", "source_ref", "last_checke
 def list_sources(db, *, monitored_only=False):
     query = (f"SELECT {','.join('s.' + name for name in SOURCE_FIELDS)}, "
              "(SELECT COUNT(*) FROM posts p WHERE p.source_id=s.id) AS post_count, "
-             "(SELECT COUNT(*) FROM posts p JOIN current_risk_assessments r ON r.post_id=p.id "
-             " WHERE p.source_id=s.id AND r.risk_level IN ('MEDIUM','HIGH')) AS flagged_count "
+             "(SELECT COUNT(*) FROM posts p JOIN groq_assessments a ON a.id=(SELECT max(x.id) FROM groq_assessments x WHERE x.post_id=p.id) "
+             " WHERE p.source_id=s.id AND a.data_version=p.data_version AND json_valid(a.result) AND json_extract(a.result,'$.suggested_label')='scam') AS flagged_count "
              "FROM sources s" + (" WHERE s.monitor_enabled=1" if monitored_only else "") +
              " ORDER BY s.monitor_enabled DESC, s.last_checked_at DESC, s.id")
     cursor = db.execute(query)
@@ -43,7 +43,7 @@ def set_monitored(db, source_id, enabled):
 def add_source(db, url, kind="auto", label=None, monitor=True):
     """Thêm nguồn theo URL (chuẩn hóa như giao diện); chưa thu thập cho tới lượt kế tiếp."""
     from fb_scraper.storage.source_store import write_source
-    from fb_scraper.web.sources import RunRequest, build_plan
+    from fb_scraper.web.collection.sources import RunRequest, build_plan
     plan = build_plan(RunRequest(sources=url, mode=kind))[0]
     if plan["kind"] == "keyword":
         raise ValueError("Nguồn phải là URL Facebook của cá nhân, Trang hoặc nhóm.")
@@ -101,7 +101,7 @@ def keyword_plan(db, category=None):
 
 def run_round(args):
     from fb_scraper.storage import database as storage
-    from fb_scraper.web.worker import collect
+    from fb_scraper.web.collection.worker import collect
     db = storage.init_db()
     try:
         plan = due_plan(db, args.interval_hours, args.keywords)
@@ -111,7 +111,8 @@ def run_round(args):
         print("Không có nguồn nào đến hạn thu thập.", flush=True)
         return 0
     print(f"Thu thập {len(plan)} nguồn đến hạn.", flush=True)
-    options = {"max_posts": args.max_posts, "max_comments": args.comments, "ocr": args.ocr}
+    options = {"max_posts": args.max_posts, "max_comments": args.comments,
+               "all_comments": getattr(args, "all_comments", False), "ocr": args.ocr}
     return asyncio.run(collect({"plan": plan, "options": options}))
 
 
@@ -121,6 +122,7 @@ def run_cli(argv=None):
     parser.add_argument("--keywords", action="store_true", help="thu thập cả các từ khóa đang bật")
     parser.add_argument("--max-posts", type=int, default=20)
     parser.add_argument("--comments", type=int, default=10)
+    parser.add_argument("--all-comments", action="store_true", help="lấy tất cả bình luận và phản hồi truy cập được")
     parser.add_argument("--ocr", action="store_true")
     parser.add_argument("--loop", action="store_true", help="chạy lặp lại sau mỗi interval (giữ terminal mở)")
     args = parser.parse_args(argv)

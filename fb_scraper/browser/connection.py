@@ -4,13 +4,14 @@ import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from playwright.async_api import async_playwright
+from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
 
 from fb_scraper.browser.settings import (
     chrome_user_data_dir, connection_help, get_cdp_url,
     profile_directory, use_local_browser, use_system_chrome,
 )
 from fb_scraper.browser.launcher import ensure_local_chrome, open_chrome
+from fb_scraper.browser.relay import collector_endpoint
 
 PROFILE_PATH_JS = "() => document.getElementById('profile_path')?.textContent.trim() || ''"
 
@@ -46,7 +47,7 @@ async def verify_profile(page):
 
 
 @asynccontextmanager
-async def browser_context():
+async def browser_context(*, isolated=True):
     """Cấp context Chrome cho phần thu thập.
 
     Code trước yield: kết nối và kiểm tra hồ sơ.
@@ -59,32 +60,35 @@ async def browser_context():
         else:
             endpoint = get_cdp_url()
 
-        try:
-            browser = await playwright.chromium.connect_over_cdp(endpoint, timeout=120000)
-        except Exception as error:
-            if use_system_chrome() or use_local_browser():
-                help_text = connection_help()
-            else:
-                help_text = "Kiểm tra BROWSER_CDP_URL và Chrome CDP đang mở."
-
-            raise RuntimeError("Không kết nối được Chrome. " + help_text) from error
-
-        if not browser.contexts:
-            raise RuntimeError("Chrome không có browser context có thể sử dụng.")
-
-        context = browser.contexts[0]
-        if use_system_chrome() or use_local_browser():
-            diagnostic_page = await context.new_page()
+        async with collector_endpoint(endpoint, enabled=isolated) as scoped_endpoint:
             try:
-                await diagnostic_page.goto("chrome://version", wait_until="domcontentloaded")
-                await verify_profile(diagnostic_page)
-            finally:
-                await diagnostic_page.close()
+                settings = {"timeout": 20000 if use_local_browser() else 120000}
+                if isolated:
+                    settings["no_defaults"] = True
+                browser = await playwright.chromium.connect_over_cdp(scoped_endpoint, **settings)
+            except BrowserTimeout as error:
+                raise RuntimeError(
+                    "Chrome chưa phản hồi đầy đủ khi kết nối CDP. Một tab có thể đang bị treo dù cổng Chrome vẫn mở. "
+                    "Đóng và mở lại cửa sổ Chrome của project rồi thử lượt mới; không cần xóa hồ sơ đăng nhập."
+                ) from error
+            except Exception as error:
+                help_text = connection_help() if use_system_chrome() or use_local_browser() else "Kiểm tra BROWSER_CDP_URL và Chrome CDP đang mở."
+                raise RuntimeError("Không kết nối được Chrome. " + help_text) from error
 
-        # Bên gọi nhận context ở dòng: async with browser_context() as context.
-        yield context
-        # Khi rời async with, Playwright ngắt kết nối; không gọi browser.close()/context.close()
-        # vì đó là Chrome của người dùng.
+            if not browser.contexts:
+                raise RuntimeError("Chrome không có browser context có thể sử dụng.")
+
+            context = browser.contexts[0]
+            if use_system_chrome() or use_local_browser():
+                diagnostic_page = await context.new_page()
+                try:
+                    await diagnostic_page.goto("chrome://version", wait_until="domcontentloaded")
+                    await verify_profile(diagnostic_page)
+                finally:
+                    await diagnostic_page.close()
+
+            yield context
+            # Playwright ngắt kết nối; không đóng Chrome của người dùng.
 
 
 def run_cli(argv=None):

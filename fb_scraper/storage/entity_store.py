@@ -2,11 +2,11 @@
 import re
 from urllib.parse import urlparse, urlunparse
 
-from fb_scraper.analysis.features import extract
-from fb_scraper.analysis.text import fold
+from fb_scraper.analysis.text import URL_RE, fold
 from fb_scraper.storage.schema import as_dict
 
 EXTRACTOR_VERSION = "1"
+PHONE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?!\d)")
 BANK = re.compile(r"\b(?:stk|so tai khoan|tai khoan ngan hang|bank account)\s*[:#-]?\s*((?:\d[ .-]?){8,20})\b")
 HANDLE = re.compile(r"\b(zalo|telegram)\s*[:@-]\s*(@?[a-z0-9_+.-]{3,60})", re.I)
 
@@ -19,7 +19,8 @@ def normalized_url(value):
 
 
 def extract_entities(text, *, urls=(), evidence_source="post"):
-    features = extract(text or "")
+    phones = {re.sub(r"\D", "", value).removeprefix("84") for value in PHONE.findall(fold(text or ""))}
+    links = {value.rstrip(".,;)!") for value in URL_RE.findall(text or "")}
     found = {}
 
     def add(kind, normalized, raw):
@@ -27,9 +28,9 @@ def extract_entities(text, *, urls=(), evidence_source="post"):
             found.setdefault((kind, normalized), {"entity_type": kind, "value_norm": normalized,
                              "value_raw": raw, "evidence_source": evidence_source})
 
-    for value in features["phones"]:
-        add("phone", value, value)
-    for value in [*features["urls"], *urls]:
+    for value in phones:
+        add("phone", value if value.startswith("0") else "0" + value, value)
+    for value in [*links, *urls]:
         normalized = normalized_url(value)
         if not normalized:
             continue

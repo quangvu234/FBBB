@@ -195,11 +195,6 @@ def import_file(db, path, *, file_format=None, table=None, dataset=None, data=No
             seen.add(post["post_id"])
             existed = post["post_id"] in known
             storage.save_post(db, post)
-            if label is not None:
-                from fb_scraper.storage.label_store import set_label
-                identity = db.execute("SELECT id FROM posts WHERE post_key=?", (post["post_id"],)).fetchone()[0]
-                set_label(db, identity, "scam" if label else "legit", labeler="dataset:" + dataset,
-                          guideline_ver="import-1", origin="dataset")
             with db:
                 db.execute("UPDATE posts SET metadata=json_set(metadata,'$.collection_method','import',"
                            "'$.dataset',?,'$.label',?,'$.imported_at',?) WHERE post_key=?",

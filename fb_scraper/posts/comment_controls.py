@@ -2,7 +2,7 @@
 import re
 
 from fb_scraper.posts.comment_reader import EXTRACT_COMMENTS_JS
-from fb_scraper.posts.labels import COMMENT_LABEL_JS
+from fb_scraper.common.content import COMMENT_LABEL_JS
 
 SORT_RE = re.compile(r"^(?:Phù hợp nhất|Liên quan nhất|Most relevant|Top comments|Mới nhất|Newest|Tất cả bình luận|All comments)$", re.I)
 ALL_RE = re.compile(r"^\s*(?:Tất cả bình luận|All comments)\s*$", re.I)

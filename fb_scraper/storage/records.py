@@ -68,6 +68,7 @@ def post_view(record):
             "versions": record.get("versions", []),
             "comment_scan_version": metadata.get("comment_scan_version", 0),
             "comments_reason": metadata.get("comment_scan_reason"),
+            "comments_requested_all": bool(metadata.get("comments_requested_all", False)),
             **{key: record.get(key) for key in ("author_key", "comments_collected", "comments_requested",
                 "comments_status", "comments_last_scanned_at", "is_available", "availability_checked_at",
                 "availability_reason", "data_version")}}

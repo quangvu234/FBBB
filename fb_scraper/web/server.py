@@ -4,7 +4,6 @@ import asyncio
 import hmac
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from pathlib import Path
 import secrets
 import socket
 import time
@@ -14,39 +13,15 @@ from urllib.parse import parse_qs, unquote, urlparse
 from pydantic import ValidationError
 
 from fb_scraper.common.logs import get_logger
-from fb_scraper.web import analysis_api, data, startup
-from fb_scraper.web.dashboard import dashboard
+from fb_scraper.web.api import analysis as analysis_api
+from fb_scraper.web import data, startup
+from fb_scraper.web.dashboard.service import dashboard
 from fb_scraper.web.analysis_pages import render_page
-from fb_scraper.web.jobs import JobManager
-from fb_scraper.web.sources import RunRequest, build_plan
+from fb_scraper.web.assets import ASSETS
+from fb_scraper.web.collection.jobs import JobManager
+from fb_scraper.web.collection.sources import RunRequest, build_plan
 
 log = get_logger(__name__)
-STATIC = Path(__file__).parent / "static"
-ASSETS = {"/": ("index.html", "text/html"), "/app.js": ("app.js", "text/javascript"),
-          "/dashboard": ("dashboard.html", "text/html"), "/dashboard.css": ("dashboard.css", "text/css"),
-          "/dashboard.js": ("dashboard.js", "text/javascript"), "/dashboard-charts.js": ("dashboard-charts.js", "text/javascript"),
-          "/posts": ("posts.html", "text/html"), "/history": ("history.html", "text/html"),
-          "/workspace.js": ("workspace.js", "text/javascript"), "/posts.js": ("posts.js", "text/javascript"),
-          "/history.js": ("history.js", "text/javascript"), "/post-detail.js": ("post-detail.js", "text/javascript"),
-          "/redesign.css": ("redesign.css", "text/css"),
-          "/material.css": ("material.css", "text/css"), "/material-ux.js": ("material-ux.js", "text/javascript"),
-          "/comments.js": ("comments.js", "text/javascript"), "/shell.js": ("shell.js", "text/javascript"), "/styles.css": ("styles.css", "text/css"),
-          "/favicon.svg": ("favicon.svg", "image/svg+xml"),
-          "/analysis.js": ("analysis.js", "text/javascript"),
-          "/groq.js": ("groq.js", "text/javascript"), "/groq-result.js": ("groq-result.js", "text/javascript"),
-          "/groq-batch.js": ("groq-batch.js", "text/javascript"),
-          "/groq.css": ("groq.css", "text/css"),
-          "/analysis-overview.js": ("analysis-overview.js", "text/javascript"),
-          "/analysis-navigation.js": ("analysis-navigation.js", "text/javascript"),
-          "/analysis.css": ("analysis.css", "text/css"),
-          "/analysis-layout.css": ("analysis-layout.css", "text/css"),
-          "/analysis-review.js": ("analysis-review.js", "text/javascript"),
-          "/analysis-dialog.js": ("analysis-dialog.js", "text/javascript"),
-          "/analysis-config.js": ("analysis-config.js", "text/javascript"),
-          "/analysis-keywords.js": ("analysis-keywords.js", "text/javascript"),
-          "/analysis-check.js": ("analysis-check.js", "text/javascript"),
-          "/analysis-actors.js": ("analysis-actors.js", "text/javascript"),
-          "/analysis-provenance.js": ("analysis-provenance.js", "text/javascript")}
 # Tải dataset lên trang Phân tích được gửi dạng base64 trong JSON (tối đa 20 MB tệp gốc).
 UPLOAD_LIMIT = 28 * 1024 * 1024
 
@@ -111,17 +86,28 @@ class Handler(BaseHTTPRequestHandler):
             return self.respond({"error": "Host không hợp lệ."}, 403)
         parsed = urlparse(self.path)
         path = parsed.path
+        redirects = {"/analysis/groq": "/analysis/ai", "/analysis/review": "/analysis/results"}
+        if path.rstrip("/") in redirects:
+            self.send_response(302)
+            self.send_header("Location", redirects[path.rstrip("/")] + ("?" + parsed.query if parsed.query else ""))
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        path = path.replace("/api/analysis/groq/", "/api/analysis/ai/", 1)
         try:
             if path == "/analysis" or path.startswith("/analysis/"):
                 page = render_page(path)
                 return self.respond(page, content_type="text/html") if page else self.respond({"error": "Không tìm thấy trang."}, 404)
             if path in ASSETS:
                 filename, mime = ASSETS[path]
-                return self.respond((STATIC / filename).read_bytes(), content_type=mime)
+                return self.respond(filename.read_bytes(), content_type=mime)
             if path == "/api/health":
                 return self.respond(startup.identity())
             if path == "/api/dashboard":
                 return self.respond(dashboard(parse_qs(parsed.query)))
+            if path == "/api/collectors":
+                from fb_scraper.browser_use.config import public
+                return self.respond({"browser_use": public()})
             if path.startswith("/api/media/"):
                 media = data.media_file(int(path[len("/api/media/"):]))
                 return self.respond(media[0], content_type=media[1]) if media else self.respond({"error": "Không tìm thấy ảnh."}, 404)
@@ -137,7 +123,7 @@ class Handler(BaseHTTPRequestHandler):
                 offset = max(0, min(int(params.get("offset", ["0"])[0]), 1000000))
                 limit = max(1, min(int(params.get("limit", ["12"])[0]), 100))
                 return self.respond(data.list_posts(params.get("q", [""])[0][:500], offset, limit,
-                    level=params.get("level", [""])[0], source=params.get("source", [""])[0]))
+                    level=params.get("level", [""])[0], source=params.get("source", [""])[0], scope=params))
             if path.startswith("/api/posts/"):
                 post = data.get_post(unquote(path[len("/api/posts/"):]))
                 return self.respond(post if post else {"error": "Không tìm thấy bài viết."}, 200 if post else 404)
@@ -146,8 +132,8 @@ class Handler(BaseHTTPRequestHandler):
                 if status == "text/csv":
                     self.send_response(200)
                     self.send_header("Content-Type", "text/csv; charset=utf-8")
-                    name = f"{parse_qs(parsed.query).get('kind', ['authors'])[0]}.csv" if "/actors" in path else "risk_assessments.csv"
-                    self.send_header("Content-Disposition", f'attachment; filename="{name if name in ("authors.csv", "places.csv", "risk_assessments.csv") else "authors.csv"}"')
+                    name = f"{parse_qs(parsed.query).get('kind', ['authors'])[0]}.csv" if "/actors" in path else "ai_assessments.csv"
+                    self.send_header("Content-Disposition", f'attachment; filename="{name if name in ("authors.csv", "places.csv", "ai_assessments.csv") else "authors.csv"}"')
                     self.send_header("Content-Length", str(len(result)))
                     self.send_header("Cache-Control", "no-store")
                     self.end_headers()
@@ -202,9 +188,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/api/run":
                 request = RunRequest.model_validate(payload)
                 plan = build_plan(request)
-                config = {"plan": plan, "options": {"max_posts": request.max_posts,
-                          "max_comments": request.max_comments, "ocr": request.ocr,
-                          "recent_first": request.recent_first, "scam_filter": request.scam_filter}}
+                from fb_scraper.web.collection.analysis import validate_start
+                selected_model = validate_start(request.analysis_mode, request.ai_model)
+                from fb_scraper.browser_use.config import validate_start as validate_crawler
+                crawler_model = validate_crawler(request.crawler, request.browser_use_model)
+                config = {"plan": plan, "analysis_mode": request.analysis_mode, "ai_model": selected_model,
+                          "crawler": request.crawler, "browser_use_model": crawler_model,
+                          "browser_use_max_steps": request.browser_use_max_steps,
+                          "options": {"max_posts": request.max_posts,
+                          "max_comments": request.max_comments, "all_comments": request.all_comments, "ocr": request.ocr,
+                          "recent_first": request.recent_first}}
                 return self.respond({"job_id": self.server.manager.start(config)}, 202)
             if self.path == "/api/stop":
                 return self.respond({"stopping": self.server.manager.stop()})
@@ -213,7 +206,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/api/analysis/"):
                 if not isinstance(payload, dict):
                     raise ValueError("Dữ liệu phải là object JSON.")
-                result, status = analysis_api.handle_post(self.path, payload, self.server.manager)
+                path = self.path.replace("/api/analysis/groq/", "/api/analysis/ai/", 1)
+                result, status = analysis_api.handle_post(path, payload, self.server.manager)
                 return self.respond(result, status)
             return self.respond({"error": "Không tìm thấy thao tác."}, 404)
         except ValidationError as error:
@@ -261,15 +255,7 @@ def run_cli(argv=None):
         server.manager.close()
         server.server_close()
         raise
-    try:
-        from fb_scraper.analysis.pipeline import run_analysis
-        result = run_analysis(database)
-        if result["analyzed"]:
-            print(f"Đã phân tích {result['analyzed']} bài viết.", flush=True)
-    except Exception:
-        log.warning("Chưa phân tích được dữ liệu khi khởi động", exc_info=True)
-    finally:
-        database.close()
+    database.close()
     url = f"http://127.0.0.1:{server.server_port}"
     print(f"Giao diện thu thập: {url}\nGiữ terminal này mở. Nhấn Ctrl+C để tắt giao diện.", flush=True)
     if args.open:

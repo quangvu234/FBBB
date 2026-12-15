@@ -1,5 +1,6 @@
 """Đọc và tải thêm bình luận (kèm reply) trong tab riêng."""
 import re
+from itertools import count
 
 from playwright.async_api import BrowserContext, Page
 
@@ -9,7 +10,7 @@ from fb_scraper.common.logs import get_logger
 from fb_scraper.common.page_actions import expand_see_more, human_pause, open_page
 from fb_scraper.common.urls import canonical_post_url, is_login_url
 from fb_scraper.posts.comment_reader import EXTRACT_COMMENTS_JS
-from fb_scraper.posts.labels import COMMENT_LABEL_JS, COMMENT_LABEL_RE, REPLY_LABEL_RE
+from fb_scraper.common.content import COMMENT_LABEL_RE, REPLY_LABEL_RE
 from fb_scraper.posts.parser import parse_relative_time
 from fb_scraper.posts.quality import CommentBatch
 from fb_scraper.posts.comment_controls import SCROLL_COMMENTS_JS, page_status, select_all_comments, wait_for_comments, wait_for_more
@@ -88,6 +89,8 @@ def select_threads(comments, n):
     Reply chưa nối được với bình luận cha vẫn được giữ: đó là dữ liệu thật, giao diện ghi rõ
     "chưa xác định bình luận cha" thay vì đoán.
     """
+    if n is None:
+        return list(comments)  # Tất cả: không cắt bình luận gốc hay số reply mỗi luồng.
     roots = [comment for comment in comments if not comment["is_reply"]][:n]
     root_ids = {comment["comment_id"] for comment in roots if comment["comment_id"]}
     chosen_roots = {id(comment) for comment in roots}
@@ -152,9 +155,9 @@ async def load_more_comments(page: Page):
 
 # Mở permalink trong tab phụ, đọc n bình luận gốc kèm reply của chúng.
 # Giữ kết quả đã đọc nếu có lỗi và luôn đóng tab phụ sau khi xử lý.
-async def scrape_top_comments(context: BrowserContext, url: str, n: int):
-    """Lấy n bình luận gốc và reply của chúng; lỗi về sau không xóa kết quả đã đọc."""
-    if n <= 0:
+async def scrape_top_comments(context: BrowserContext, url: str, n: int | None):
+    """n=None: đọc mọi bình luận/reply tải được; n=0: không yêu cầu bình luận."""
+    if n is not None and n <= 0:
         return []
 
     post_url = canonical_post_url(url)
@@ -177,9 +180,9 @@ async def scrape_top_comments(context: BrowserContext, url: str, n: int):
             return CommentBatch(status="unavailable", reason="post_unavailable")
         idle_turns = 0
         incomplete_turns = 0
-        maximum_turns = max(8, n // 5 + 8)
+        turns = count() if n is None else range(max(8, n // 5 + 8))
 
-        for turn in range(maximum_turns):
+        for turn in turns:
             if is_login_url(page.url):
                 print("  Facebook yêu cầu đăng nhập/xác minh khi lấy bình luận.")
                 scan_status, scan_reason = "unavailable", "login_required"
@@ -201,9 +204,10 @@ async def scrape_top_comments(context: BrowserContext, url: str, n: int):
             if incomplete:
                 print("  Một số bình luận chưa mở hết nội dung; sẽ thử mở lại ở lượt đọc tiếp theo.", flush=True)
 
-            print(f"  Bình luận đã đọc: {min(roots, n)}/{n} bình luận gốc, "
+            progress = f"{roots} bình luận gốc (tất cả)" if n is None else f"{min(roots, n)}/{n} bình luận gốc"
+            print(f"  Bình luận đã đọc: {progress}, "
                   f"{len(current) - roots} phản hồi", flush=True)
-            if roots >= n and not opened and (not incomplete or incomplete_turns >= 3):
+            if n is not None and roots >= n and not opened and (not incomplete or incomplete_turns >= 3):
                 break
 
             # Bấm mở reply nhưng không có bản ghi mới (nút không biến mất) vẫn tính là lượt rỗng.
@@ -213,9 +217,11 @@ async def scrape_top_comments(context: BrowserContext, url: str, n: int):
                 idle_turns = 0
 
             if idle_turns >= 3:
+                if incomplete:
+                    scan_status, scan_reason = "partial", "collapsed_comment_text"
                 break
 
-            if roots < n:
+            if n is None or roots < n:
                 loaded_more = await load_more_comments(page)
                 if not loaded_more:
                     await page.evaluate(SCROLL_COMMENTS_JS)
@@ -228,8 +234,9 @@ async def scrape_top_comments(context: BrowserContext, url: str, n: int):
             if scan_status is None:
                 scan_reason = await page_status(page) or "no_visible_comments"
                 scan_status = "complete" if scan_reason == "no_comments" else "partial"
-        elif roots < n:
-            print(f"  Đã lấy {roots}/{n} bình luận gốc; giao diện chưa tải thêm bình luận.")
+        elif n is None or roots < n:
+            progress = f"{roots} bình luận gốc và {len(collected_comments) - roots} phản hồi" if n is None else f"{roots}/{n} bình luận gốc"
+            print(f"  Đã lấy {progress}; giao diện chưa tải thêm bình luận.")
             scan_reason = scan_reason or "no_more_visible_comments"
 
     except Exception as error:

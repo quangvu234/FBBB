@@ -2,6 +2,7 @@
 import os
 import tempfile
 import unittest
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -11,11 +12,17 @@ from fb_scraper.browser import settings as settings
 from fb_scraper.browser import launcher as launcher
 
 
+@asynccontextmanager
+async def fake_endpoint(endpoint, **kwargs):
+    yield endpoint
+
+
 class BrowserConnectionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.data = Path(temporary.name)
+        self.enterContext(patch.object(connection, "collector_endpoint", new=fake_endpoint))
         self.enterContext(patch.dict(os.environ, {
             "USE_SYSTEM_CHROME": "1", "CHROME_USER_DATA_DIR": str(self.data),
             "CHROME_PROFILE_DIRECTORY": "Profile 2", "BROWSER_CDP_URL": "", "USE_LOCAL_BROWSER": "0",
@@ -93,6 +100,17 @@ class BrowserConnectionTests(unittest.IsolatedAsyncioTestCase):
         probe.close.assert_awaited_once()
         browser.close.assert_not_awaited()
 
+    async def test_unresponsive_tab_connect_timeout_explains_recovery(self):
+        manager, ctx, browser, probe = await self.context_fixture("Profile 2")
+        connect = manager.__aenter__.return_value.chromium.connect_over_cdp
+        connect.side_effect = connection.BrowserTimeout("fake stalled renderer")
+        with patch.object(connection, "async_playwright", return_value=manager):
+            with self.assertRaisesRegex(RuntimeError, "tab có thể đang bị treo"):
+                async with connection.browser_context():
+                    self.fail("Must not begin collection after failed CDP initialization")
+        ctx.new_page.assert_not_awaited()
+        browser.close.assert_not_awaited()
+
     def test_launcher_passes_configured_user_data_and_profile(self):
         program_files = self.data / "program files"
         executable = program_files / "Google" / "Chrome" / "Application" / "chrome.exe"
@@ -117,6 +135,7 @@ class DedicatedProfileTests(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
         self.data = self.root / "persistent-profile"
+        self.enterContext(patch.object(connection, "collector_endpoint", new=fake_endpoint))
         self.enterContext(patch.dict(os.environ, {
             "USE_SYSTEM_CHROME": "0", "USE_LOCAL_BROWSER": "1",
             "CHROME_USER_DATA_DIR": str(self.data), "CHROME_PROFILE_DIRECTORY": "Default",
@@ -137,6 +156,8 @@ class DedicatedProfileTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("--remote-debugging-address=127.0.0.1", args)
         self.assertIn("--no-first-run", args)
         self.assertEqual(args[-1], "https://www.facebook.com/")
+        for stream in ('stdin', 'stdout', 'stderr'):
+            self.assertEqual(launch.call_args.kwargs[stream], launcher.subprocess.DEVNULL)
 
     def test_existing_browser_is_reused_without_relaunch(self):
         with patch.object(launcher, "_debugging_ready", return_value=True), \
@@ -194,7 +215,7 @@ class DedicatedProfileTests(unittest.IsolatedAsyncioTestCase):
             async with connection.browser_context() as result:
                 self.assertIs(result, context)
         start.assert_called_once()
-        pw.chromium.connect_over_cdp.assert_awaited_once_with(settings.LOCAL_CDP_URL, timeout=120000)
+        pw.chromium.connect_over_cdp.assert_awaited_once_with(settings.LOCAL_CDP_URL, timeout=20000, no_defaults=True)
         probe.close.assert_awaited_once()
         context.close.assert_not_awaited()
         browser.close.assert_not_awaited()

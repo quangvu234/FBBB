@@ -40,6 +40,8 @@ def init_db():
         upgrade(db, DB_PATH, DATA)
         from fb_scraper.storage.crawl_store import recover_interrupted
         recover_interrupted(db)
+        from fb_scraper.analysis.store import ensure_defaults
+        ensure_defaults(db)
     except BaseException:
         db.close()
         raise
@@ -49,7 +51,10 @@ def init_db():
 def save_post(db, post):
     """Thêm/cập nhật bài; trường bị bỏ qua giữ nguyên, danh sách rỗng không xóa dữ liệu."""
     with db:
-        return write_post(db, post)
+        identity = write_post(db, post)
+        from fb_scraper.storage.entity_store import refresh_entities
+        refresh_entities(db, identity)
+        return identity
 
 
 def clear_comments(db, post_key):
@@ -78,8 +83,8 @@ def save_search_result(db, result):
 
 
 # Các bảng được xuất thành data/<bảng>.jsonl bởi export_jsonl().
-EXPORTED_TABLES = ("posts", "sources", "comments", "media", "post_versions", "search_hits", "risk_assessments",
-                   "crawl_runs", "post_hits", "crawl_observations", "labels", "entities", "groq_assessments")
+EXPORTED_TABLES = ("posts", "sources", "comments", "media", "post_versions", "search_hits",
+                   "crawl_runs", "post_hits", "crawl_observations", "entities", "groq_assessments")
 
 
 def count_rows(db, table):
@@ -101,10 +106,7 @@ def export_jsonl(db):
     statuses.append(export_rows(db, DATA / "media.jsonl", "SELECT * FROM media ORDER BY id", ("metadata",)))
     statuses.append(export_rows(db, DATA / "post_versions.jsonl", "SELECT * FROM post_versions ORDER BY id"))
     statuses.append(export_rows(db, DATA / "search_hits.jsonl", "SELECT * FROM search_hits ORDER BY id"))
-    # v5: kết quả chấm điểm rủi ro (bằng chứng, rule kích hoạt) để báo cáo/kiểm chứng ngoài ứng dụng.
-    statuses.append(export_rows(db, DATA / "risk_assessments.jsonl", "SELECT * FROM risk_assessments ORDER BY post_id",
-                                ("matched_rules", "evidence", "context", "config_snapshot", "input_snapshot")))
-    for table in ("crawl_runs", "post_hits", "crawl_observations", "labels", "entities"):
+    for table in ("crawl_runs", "post_hits", "crawl_observations", "entities"):
         json_fields = ("config", "error_details") if table == "crawl_runs" else ()
         statuses.append(export_rows(db, DATA / (table + ".jsonl"), f"SELECT * FROM {table} ORDER BY id", json_fields))
     statuses.append(export_rows(db, DATA / "groq_assessments.jsonl", "SELECT * FROM groq_assessments ORDER BY id",

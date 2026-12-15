@@ -1,8 +1,9 @@
-"""Chọn nội dung đầy đủ và đọc tên từ nhãn Facebook khi DOM không có link tên."""
+"""Nhãn bình luận/reply dùng chung và lựa chọn nội dung đầy đủ."""
 import re
 
-# Nguồn duy nhất cho nhãn aria-label của bình luận/reply; posts/labels.py và các đoạn
-# JavaScript dùng lại chuỗi này để Python và Chrome không nhận diện lệch nhau.
+
+# Nguồn duy nhất cho nhãn aria-label của bình luận/reply; các bộ đọc Python và
+# JavaScript dùng lại chuỗi này để không nhận diện lệch nhau.
 # Cú pháp hợp lệ ở cả Python và JavaScript: (?:...) là nhóm không ghi nhớ.
 #
 # Nhãn reply hiện tại của Facebook (đã đối chiếu trên trang thật, 11/2026):
@@ -20,23 +21,20 @@ COMMENT_AUTHOR_SOURCE = (
 COMMENT_AUTHOR_RE = re.compile(COMMENT_AUTHOR_SOURCE, re.I)
 # Nhóm 1: tên người viết bình luận cha trong nhãn reply.
 REPLY_PARENT_SOURCE = r"^\s*(?:(?:Phản hồi|Trả lời) bình luận của (.+?) dưới tên|Reply to (.+?)'s comment by)\s"
-REPLY_PARENT_RE = re.compile(REPLY_PARENT_SOURCE, re.I)
 EXPAND_LABEL_SOURCE = r"^\s*(?:Xem thêm|See more)\s*[.…]*\s*$"
 EXPAND_LABEL_RE = re.compile(EXPAND_LABEL_SOURCE, re.I)
 COLLAPSED_TEXT_RE = re.compile(r"(?:Xem thêm|See more)\s*[.…]*\s*$", re.I)
+COMMENT_LABEL_RE = re.compile(r"^\s*" + COMMENT_LABEL_SOURCE + r"\b", re.I)
+REPLY_LABEL_RE = re.compile(r"^\s*" + REPLY_LABEL_SOURCE + r"\b", re.I)
+
+# Biểu thức chính quy dạng JavaScript, chèn vào các đoạn script chạy trong Chrome.
+COMMENT_LABEL_JS = "/^" + COMMENT_LABEL_SOURCE + "/i"
+REPLY_LABEL_JS = r"/^\s*" + REPLY_LABEL_SOURCE + "/i"
 
 
 def comment_author(label):
     match = COMMENT_AUTHOR_RE.match(label or "")
     return match.group(1).strip() if match else None
-
-
-def reply_parent_author(label):
-    """'Phản hồi bình luận của A dưới tên B…' -> 'A'; nhãn không nêu bình luận cha -> None."""
-    match = REPLY_PARENT_RE.match(label or "")
-    if not match:
-        return None
-    return (match.group(1) or match.group(2)).strip()
 
 
 def is_collapsed_text(text):

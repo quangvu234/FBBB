@@ -108,15 +108,15 @@ class SearchResult(BaseModel):
 class CollectionOptions(BaseModel):
     """Tùy chọn thu thập. ge=0 nghĩa là số phải lớn hơn hoặc bằng 0.
 
-    max_comments: số bình luận nổi bật cần lấy cho mỗi bài (tùy chọn --comments).
+    max_comments: số bình luận gốc cần lấy cho mỗi bài (tùy chọn --comments).
+    all_comments: lấy tất cả bình luận/phản hồi truy cập được, bỏ giới hạn max_comments.
     Khác với Post.comments là số bình luận Facebook hiển thị trên bài.
     """
     info_only: bool = False
     max_posts: int = Field(default=20, ge=0)
     max_comments: int = Field(default=0, ge=0)
+    all_comments: bool = False
     ocr: bool = False
     gpu: bool = False
     # Tìm theo từ khóa: dùng bộ lọc "Bài viết mới nhất" của Facebook (bài lừa đảo thường mới, ít tương tác).
     recent_first: bool = False
-    # Chấm điểm bằng rule TRƯỚC khi lưu; bỏ bài cảnh báo/không có dấu hiệu lừa đảo (đếm lại số bài bị bỏ).
-    scam_filter: bool = False

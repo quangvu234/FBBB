@@ -86,6 +86,8 @@ def merge_comment_records(*batches):
 
 def needs_comment_refresh(comments, limit):
     """limit là số bình luận gốc cần có; reply không tính vào giới hạn."""
+    if limit is None:
+        return True  # Lựa chọn tất cả: đọc lại để tìm cả bình luận/phản hồi mới.
     if limit <= 0:
         return False
     roots = [comment for comment in normalize_comments(comments) if not comment["is_reply"]]

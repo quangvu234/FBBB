@@ -36,7 +36,8 @@ Ví dụ trên lược bớt phần bắt lỗi để tập trung vào luồng c
 3. `parse_args(argv)`: đọc tham số người dùng đã nhập.
 4. `asyncio.run(main(args))`: bắt đầu thực hiện công việc chính.
 
-Chỉ `main.py` có `if __name__ == "__main__"`. Trước khi gọi `run_cli()`, `main.py`
+`main.py` là điểm vào CLI. Worker web có điểm vào riêng để chạy trong tiến trình con
+(`python -m fb_scraper.web.collection.worker`). Trước khi gọi `run_cli()`, `main.py`
 thiết lập terminal UTF-8 và nạp `.env` một lần (`fb_scraper/common/runtime.py`),
 nên các module con không tự làm lại hai việc này.
 
@@ -204,7 +205,7 @@ Một số quy tắc được dùng ở cả Python lẫn JavaScript nên chỉ 
 chèn vào chuỗi JS bằng `.replace("__TÊN__", ...)`:
 
 - `POST_URL_JS` (`fb_scraper/common/urls.py`): nhận diện permalink bài viết.
-- `COMMENT_LABEL_JS` (`fb_scraper/posts/labels.py`): nhận diện nhãn bình luận.
+- `COMMENT_LABEL_JS` (`fb_scraper/common/content.py`): nhận diện nhãn bình luận.
 
 Trong `EXTRACT_JS`, hàm `findRoots()` tìm khung bài theo 3 cách dự phòng, còn
 `readText()` chọn nội dung bài theo thứ tự ưu tiên.
@@ -257,11 +258,13 @@ Các file `test_*.py` dùng browser giả và DB tạm để kiểm tra lỗi. N
 như `AsyncMock` thuộc công cụ kiểm thử; có thể học riêng sau khi đã hiểu luồng
 chính của chương trình.
 
-## 10. Vì sao chia thành các file nhỏ?
+## 10. Chia file theo trách nhiệm
 
-Mỗi file Python dưới 300 dòng, tính cả dòng trống và chú thích.
-Không dồn nhiều lệnh lên một dòng để giảm số dòng. Mỗi file phụ có công việc
-riêng; dùng `import` để gọi hàm từ file đó.
+Một file nên giúp theo dõi được một công việc có ý nghĩa. Các helper ngắn cùng
+phục vụ một luồng được đặt chung; tránh phải mở nhiều file chỉ để hiểu một bước.
+Tách file khi có trách nhiệm độc lập, cần dùng lại hoặc có ranh giới rõ như
+giao tiếp HTTP, điều khiển Chrome và migration database. Không tách chỉ để đạt
+một số dòng cố định, và không dồn nhiều lệnh lên một dòng để giảm số dòng.
 
 Ví dụ, `fb_scraper/posts/collector.py` có dòng:
 
@@ -302,7 +305,8 @@ Kiểm tra số dòng từ thư mục gốc dự án.
 .\.venv\Scripts\python.exe .\scripts\check_code_size.py
 ```
 
-Nếu một file tăng đến 300 dòng, script báo lỗi để bạn tách tiếp theo nhiệm vụ.
+Script mặc định cảnh báo khi một file trên 500 dòng để xem xét, không bắt buộc
+tách file. Dùng `--limit N` để đổi ngưỡng hoặc thêm `--strict` khi cần trả mã lỗi.
 
 ## 11. Thư mục và cách import
 
@@ -322,3 +326,50 @@ Không chạy riêng file con bằng `python fb_scraper/posts/collector.py`.
 Dùng `python main.py posts` từ thư mục có `main.py`, hoặc dùng đường dẫn
 đến `main.py` như ví dụ ở đầu tài liệu. Python sẽ tìm được package mà không
 cần sửa `sys.path` hay cấu hình thêm `PYTHONPATH`.
+
+## 12. Bản đồ mã nguồn hiện tại
+
+| Nhóm | Nơi đọc đầu tiên | Trách nhiệm |
+| --- | --- | --- |
+| CLI | `main.py` | Chọn lệnh và nạp cấu hình dùng chung |
+| Chrome | `browser/connection.py`, `browser/launcher.py` | Kết nối đúng hồ sơ; relay chỉ quản lý tab của collector |
+| Thu thập DOM | `posts/collector.py`, `posts/pipeline.py` | Đọc bài, lưu dần, bổ sung bình luận và ảnh |
+| Thu thập AI | `browser_use/collector.py`, `browser_use/runtime.py` | Khởi tạo Agent, giới hạn hành động và dùng chung pipeline lưu bài |
+| Hồ sơ và tìm nguồn | `entities/collector.py`, `search/collector.py` | Đọc cá nhân/Trang/nhóm và tìm URL nguồn |
+| OCR | `ocr/service.py`, `common/ocr.py` | Xử lý ảnh đã lưu và bọc engine EasyOCR |
+| AI phân tích | `analysis/ai/service.py` → `client.py` → `contracts.py` | Chuẩn bị đầu vào, gọi gateway và kiểm chứng kết quả/bằng chứng |
+| Lưu trữ | `storage/database.py`, các file `*_store.py` | Ghi từng loại bản ghi; schema và migration quản lý riêng |
+| HTTP | `web/server.py` | Kiểm tra Host/token, định tuyến và trả phản hồi |
+| API phân tích | `web/api/analysis.py`, `ai.py`, `research.py` | Endpoint FreeLLMAPI, đầu vào và truy vết |
+| Lượt thu thập web | `web/collection/jobs.py` → `worker.py` | Khởi động worker, đọc tiến độ, dừng và giải phóng tài nguyên |
+| Phân tích sau crawl | `web/collection/analysis.py` | Phân tích AI cho các bài thuộc lượt đang chạy |
+| Dashboard | `web/dashboard/service.py`, `scope.py`, `assessments.py` | Thống kê chỉ đọc và áp dụng cùng phạm vi lọc |
+
+Các đường dẫn trong bảng đều tính từ `fb_scraper/`.
+
+Các helper cùng trách nhiệm đã được gom lại:
+
+- `analysis/ai/responses.py`: danh mục đoạn có mã, đối chiếu bằng chứng và chuẩn hóa JSON.
+- `analysis/ai/config.py`: cấu hình và bảo vệ key; `batch.py`: hàng đợi cùng cách lưu tiến độ.
+- `browser_use/extraction.py`: DOM, permalink, card bài viết và kiểm chứng nội dung.
+- `browser_use/startup.py`: chờ trang và kết nối SDK; `model.py`: prompt, schema hành động và ngân sách yêu cầu.
+- `browser_use/capture.py`: xác minh nguồn công khai và đọc bài sau điều hướng.
+- `browser/relay.py`: relay CDP cùng danh sách tab thuộc worker.
+- `common/content.py`: nhãn bình luận cho cả Python/JavaScript cùng xử lý nội dung đầy đủ.
+
+Giao diện được chia thành hai phần:
+
+- `web/templates/`: HTML của các trang chính; `analysis/` chứa nội dung từng trang con.
+- `web/static/`: JS/CSS chia thành `shared`, `collect`, `posts`, `analysis`, `ai`,
+  `dashboard`, `history`. `analysis/analysis-ui.js` chứa định dạng ngày,
+  điều hướng kết quả và hàm xử lý lỗi dùng chung.
+
+`web/assets.py` ánh xạ URL công khai sang file. Do đó chuyển file giữa các nhóm
+không buộc đổi URL trang hay bookmark. Sau khi thêm tài nguyên, chạy kiểm thử
+`tests.test_web_assets` để kiểm tra các trang và toàn bộ import JavaScript qua HTTP.
+
+Các file schema/migration cũ vẫn có nơi gọi và được giữ để nâng cấp database cũ.
+Các lớp CSS `styles.css`, `redesign.css`, `material.css` vẫn được dùng theo thứ tự
+ghi trong HTML; xóa một lớp có thể thay đổi bố cục và trạng thái điều khiển.
+Tên bảng `groq_assessments` cùng các đường dẫn chuyển hướng Groq cũ là phần tương
+thích dữ liệu/bookmark, còn tích hợp AI thực tế nằm trong `analysis/ai/`.

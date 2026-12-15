@@ -150,7 +150,9 @@ def argument_parser():
     parser.add_argument("--info-only", action="store_true")
     parser.add_argument("--max-posts", type=int, default=20)
     parser.add_argument("--comments", dest="max_comments", type=int, default=0,
-                        help="số bình luận nổi bật cần lấy cho mỗi bài")
+                        help="số bình luận gốc cần lấy cho mỗi bài, kèm phản hồi")
+    parser.add_argument("--all-comments", action="store_true",
+                        help="lấy tất cả bình luận/phản hồi truy cập được, bỏ giới hạn --comments")
     parser.add_argument("--ocr", action="store_true")
     parser.add_argument("--gpu", action="store_true")
     return parser

@@ -130,6 +130,40 @@ class CommentStorageTests(PersistenceFixture, unittest.IsolatedAsyncioTestCase):
         self.assertEqual(comments[0]["text"], "Legacy")
         self.assertEqual(comments[1]["root_comment_id"], "1")
 
+    async def test_all_comments_recrawls_existing_post_even_when_numeric_limit_is_satisfied(self):
+        db = self.database()
+        storage.save_post(db, {"post_id": "1", "url": self.post().url,
+            "top_comments": [{"comment_id": "10", "author": "A", "text": "Full", "is_reply": False}]})
+
+        async def source(*args):
+            yield {"post_id": "1", "url": self.post().url}
+
+        fresh = [{"comment_id": "11", "author": "B", "text": "Reply", "parent_comment_id": "10"}]
+        with patch.object(pipeline, "iter_source_posts", new=source), \
+             patch.object(pipeline, "scrape_top_comments", new=AsyncMock(return_value=fresh)) as scrape:
+            await pipeline.collect_source_posts(None, None, db, {},
+                CollectionOptions(max_posts=1, max_comments=0, all_comments=True))
+        scrape.assert_awaited_once_with(None, self.post().url, None)
+        saved = storage.load_post(db, "1")
+        self.assertEqual(len(saved["top_comments"]), 2)
+        self.assertTrue(saved["comments_requested_all"])
+        self.assertEqual(saved["comments_status"], "partial")
+
+    def test_all_comment_quality_tracks_mode_without_claiming_inaccessible_comments_are_complete(self):
+        from fb_scraper.posts.quality import mark_comment_quality
+        db = self.database()
+        comments = [{"comment_id": "10", "text": "Root", "is_reply": False}]
+        storage.save_post(db, {"post_id": "1", "comments": 5, "top_comments": comments})
+        mark_comment_quality(db, "1", comments, None)
+        self.assertTrue(storage.load_post(db, "1")["comments_requested_all"])
+        self.assertEqual(storage.load_post(db, "1")["comments_status"], "partial")
+        storage.save_post(db, {"post_id": "1", "comments": 1})
+        mark_comment_quality(db, "1", comments, None)
+        self.assertEqual(storage.load_post(db, "1")["comments_status"], "complete")
+        mark_comment_quality(db, "1", comments, 0)
+        self.assertFalse(storage.load_post(db, "1")["comments_requested_all"])
+        self.assertEqual(storage.load_post(db, "1")["comments_status"], "not_requested")
+
 
 if __name__ == "__main__":
     unittest.main()

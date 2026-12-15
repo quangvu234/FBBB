@@ -1,5 +1,7 @@
 # Thư viện trực tiếp cho collector, giao diện và OCR.
 playwright==1.63.0
+aiohttp==3.14.3
+psutil==7.2.2
 pydantic==2.13.5
 python-dotenv==1.2.2
 easyocr==1.7.2

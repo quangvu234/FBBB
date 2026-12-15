@@ -2,9 +2,9 @@
 import unittest
 
 from fb_scraper.storage import database as storage
-from fb_scraper.web import analysis_api
-from fb_scraper.web.dashboard import dashboard
-from fb_scraper.web.dashboard_scope import Scope, timeline
+from fb_scraper.web.api import analysis as analysis_api
+from fb_scraper.web.dashboard.service import dashboard
+from fb_scraper.web.dashboard.scope import Scope, timeline
 from tests.persistence_fixtures import PersistenceFixture
 
 
@@ -39,16 +39,14 @@ class DashboardTests(PersistenceFixture, unittest.TestCase):
         params = {"period": ["custom"], "from": ["2026-12-01"], "to": ["2026-12-01"], "origin": ["kw:abc"]}
         r = dashboard(params)
         m = r["metrics"]
-        self.assertEqual([m[k] for k in ("posts","comments","images","ocr","high","low","pending","runs","error_runs")],
-                         [1,2,2,1,1,0,1,2,1])
+        self.assertEqual([m[k] for k in ("posts","comments","images","ocr","ai_scam","ai_legit","unassessed","runs","error_runs")],
+                         [1,2,2,1,0,0,1,2,1])
         self.assertEqual([item["posts"] for item in r["ranking"]], [1,1])
         self.assertEqual(r["timeline"][0]["posts"], 1)
-        review = analysis_api.list_posts(db, {**params, "level": ["FLAGGED"], "review": ["PENDING"]})
-        self.assertEqual(review["total"], m["pending"])
         self.assertEqual(dashboard({**params, "origin": ["s:2"]})["metrics"]["posts"], 0)
         with db:
             db.execute("INSERT INTO labels(post_id,label,labeled_at) VALUES(1,'uncertain','2026-12-02')")
-        self.assertEqual(dashboard(params)["metrics"]["pending"], 0)
+        self.assertEqual(dashboard(params)["metrics"]["flagged"], 0)
 
     def test_long_range_keeps_empty_months_and_last_day(self):
         unit, points = timeline({"2025-01-01": 2, "2025-12-31": 3}, Scope("", "", ""))
