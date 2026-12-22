@@ -1,4 +1,5 @@
 """Định danh giả ổn định bằng HMAC; khóa bí mật riêng của project không được đưa vào bản xuất."""
+
 import hashlib
 import hmac
 import os
@@ -31,6 +32,7 @@ def author_key(url, name=""):
     if identity is None:
         return None
     from fb_scraper.storage.database import DATA
+
     DATA.mkdir(parents=True, exist_ok=True)
     path = DATA / ".author-key"
     try:

@@ -1,16 +1,15 @@
 """Đọc và cuộn nguồn Facebook, trả từng bài hợp lệ cho bên gọi."""
+
 import random
 
 from playwright.async_api import Page
 
+from fb_scraper.common.content import COMMENT_LABEL_JS, is_collapsed_text
 from fb_scraper.common.page_actions import expand_see_more, human_pause, open_page
-from fb_scraper.common.content import is_collapsed_text
-from fb_scraper.posts.details import complete_post
 from fb_scraper.common.urls import POST_URL_JS, is_login_url
-from fb_scraper.common.content import COMMENT_LABEL_JS
+from fb_scraper.posts.details import complete_post
 from fb_scraper.posts.parser import parse_article
 from fb_scraper.storage.crawl_store import record_error
-
 
 # Facebook giấu permalink ở link thời gian (href="?__cft__..." hoặc "#") và chỉ điền
 # URL thật khi link được rê chuột/focus. Script này phát sự kiện focus/mouseover cho
@@ -141,7 +140,8 @@ EXTRACT_JS = r"""
       .map(i => ({src: i.currentSrc || i.src, w: i.naturalWidth, h: i.naturalHeight, page: i.closest('a[href]')?.href || ''})),
     videos: [...el.querySelectorAll('video')].filter(v => !inComment(v))
       .map(v => v.currentSrc || v.src || v.querySelector('source')?.src || '').filter(url => /^https?:/.test(url)),
-    video_count: [...el.querySelectorAll('video')].filter(v => !inComment(v)).length || Number(Boolean(el.querySelector('[data-video-id],[aria-label^="Phát video"],[aria-label^="Play video"]'))),
+    video_count: [...el.querySelectorAll('video')].filter(v => !inComment(v)).length
+      || Number(Boolean(el.querySelector('[data-video-id],[aria-label^="Phát video"],[aria-label^="Play video"]'))),
     video_ids: [...el.querySelectorAll('[data-video-id]')].filter(v => !inComment(v)).map(v=>v.getAttribute('data-video-id')).filter(Boolean),
   };});
 }
@@ -150,7 +150,7 @@ EXTRACT_JS = r"""
 
 # Mở nguồn, đọc và cuộn trang; yield từng bài không trùng để bên gọi có thể lưu ngay.
 # Dừng khi đủ số bài, không có bài mới qua max_idle lượt hoặc gặp đăng nhập/checkpoint.
-async def iter_source_posts(page: Page, source: dict, max_posts: int, max_idle: int = 4):
+async def iter_source_posts(page: Page, source: dict, max_posts: int, max_idle: int = 4, *, skip=None):
     """Đọc từng bài rồi yield ngay, giúp bên gọi lưu trước khi tiếp tục cuộn."""
     response = await open_page(page, source["url"])
     await human_pause(3, 5)
@@ -165,6 +165,7 @@ async def iter_source_posts(page: Page, source: dict, max_posts: int, max_idle: 
     print(f"  Tiêu đề: {page_title}")
 
     seen_post_ids = set()
+    excluded = set()
     idle_turns = 0
     maximum_articles = 0
 
@@ -191,10 +192,17 @@ async def iter_source_posts(page: Page, source: dict, max_posts: int, max_idle: 
             post = parse_article(raw_post, source["name"])
             if post is None:
                 continue
-            if post["post_id"] in seen_post_ids:
+            post_id = post["post_id"]
+            if post_id in seen_post_ids or post_id in excluded:
+                continue
+            if skip and skip(post):
+                excluded.add(post_id)
                 continue
             if is_collapsed_text(post.get("text")) or not post.get("author"):
                 post = await complete_post(page, post)
+                if skip and skip(post):
+                    excluded.add(post_id)
+                    continue
 
             seen_post_ids.add(post["post_id"])
             new_posts_count += 1
@@ -224,5 +232,7 @@ async def iter_source_posts(page: Page, source: dict, max_posts: int, max_idle: 
 
     print(f"  Article tìm thấy nhiều nhất trong một lượt: {maximum_articles}")
     print(f"  Bài hợp lệ đã trích xuất: {len(seen_post_ids)}")
-    if not seen_post_ids:
-        print("[!] Không trích xuất được bài nào. Kiểm tra URL/đăng nhập hoặc cấu trúc bài viết trên Facebook.")
+    if not seen_post_ids and not excluded:
+        print(
+            "[!] Không trích xuất được bài nào. Kiểm tra URL/đăng nhập hoặc cấu trúc bài viết trên Facebook."
+        )

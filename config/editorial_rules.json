@@ -6,20 +6,58 @@
     "T3": "Cơ quan nhà nước cụ thể: Chính phủ, Quốc hội, bộ, ngành, chính quyền, cơ quan công quyền.",
     "T4": "Chính sách, pháp luật, quyết định công; nội dung hoặc cách ban hành, thực hiện.",
     "T5": "Lãnh đạo, cán bộ trong vai trò công vụ: chức vụ, quyền hạn, trách nhiệm, hoạt động công.",
-    "T0": "Chưa rõ hoặc ngoài phạm vi; thiếu căn cứ xác định đối tượng."
+    "T0": "Chưa rõ hoặc ngoài phạm vi; thiếu căn cứ xác định đối tượng.",
+    "T6": "Cá nhân, tổ chức, người bị ảnh hưởng, tài sản, dữ liệu hay hệ thống cụ thể khác."
   },
   "labels": {
-    "C1": {"name": "policy_criticism", "description": "Phê bình chính sách hoặc cách thực hiện."},
-    "C2": {"name": "grievance_report", "description": "Phản ánh bất cập, sai sót hoặc thiệt hại liên quan công vụ."},
-    "C3": {"name": "accountability_demand", "description": "Yêu cầu giải thích, điều tra, công khai trách nhiệm hoặc bồi thường."},
-    "C4": {"name": "insult_derogation", "description": "Miệt thị, hạ nhục hoặc cách gọi xúc phạm; không chỉ là bất đồng gay gắt."},
-    "C5": {"name": "misconduct_allegation", "description": "Cáo buộc hoặc quy trách nhiệm về hành vi sai phạm."},
-    "C6": {"name": "broad_generalization", "description": "Khái quát tiêu cực rộng hơn phạm vi bằng chứng được trình bày."},
-    "C7": {"name": "sarcasm_ridicule", "description": "Mỉa mai, chế giễu, ngữ cảnh đủ rõ."},
-    "C8": {"name": "peaceful_action_call", "description": "Kêu gọi kiến nghị, khiếu nại hoặc hành động ôn hòa."},
-    "C9": {"name": "threat_or_violence_call", "description": "Đe dọa gây hại hoặc thúc giục bạo lực; loại trừ đưa tin, phản bác và ẩn dụ rõ ràng."}
+    "C1": {
+      "name": "policy_criticism",
+      "description": "Phê bình chính sách hoặc cách thực hiện."
+    },
+    "C2": {
+      "name": "grievance_report",
+      "description": "Phản ánh bất cập, sai sót hoặc thiệt hại liên quan công vụ."
+    },
+    "C3": {
+      "name": "accountability_demand",
+      "description": "Yêu cầu giải thích, điều tra, công khai trách nhiệm hoặc bồi thường."
+    },
+    "C4": {
+      "name": "insult_derogation",
+      "description": "Miệt thị, hạ nhục hoặc cách gọi xúc phạm; không chỉ là bất đồng gay gắt."
+    },
+    "C5": {
+      "name": "misconduct_allegation",
+      "description": "Cáo buộc hoặc quy trách nhiệm về hành vi sai phạm."
+    },
+    "C6": {
+      "name": "broad_generalization",
+      "description": "Khái quát tiêu cực rộng hơn phạm vi bằng chứng được trình bày."
+    },
+    "C7": {
+      "name": "sarcasm_ridicule",
+      "description": "Mỉa mai, chế giễu, ngữ cảnh đủ rõ."
+    },
+    "C8": {
+      "name": "peaceful_action_call",
+      "description": "Kêu gọi kiến nghị, khiếu nại hoặc hành động ôn hòa."
+    },
+    "C9": {
+      "name": "threat_or_violence_call",
+      "description": "Đe dọa gây hại hoặc thúc giục bạo lực; loại trừ đưa tin, phản bác và ẩn dụ rõ ràng."
+    },
+    "C10": {
+      "name": "other_conduct",
+      "description": "Hành vi cụ thể khác thuộc nhóm đối chiếu. Phải chỉ ra hành vi."
+    }
   },
-  "sentiments": ["positive", "neutral", "negative", "mixed", "unclear"],
+  "sentiments": [
+    "positive",
+    "neutral",
+    "negative",
+    "mixed",
+    "unclear"
+  ],
   "voices": {
     "author_endorsed": "Tác giả trực tiếp thể hiện hoặc tán thành.",
     "quoted_only": "Chỉ trích dẫn.",
@@ -35,22 +73,49 @@
     "not_applicable": "Không có tiêu đề hoặc không có nhận định cần đối chiếu."
   },
   "decisions": {
-    "ALERT": "Có biểu đạt tiêu cực rõ hướng tới T1–T5, trong tiêu đề, thân bài hoặc nội dung trích dẫn.",
-    "CONTEXT_REVIEW": "Có dấu hiệu nhưng đối tượng, sắc thái hoặc ngữ cảnh chưa rõ.",
-    "NO_ALERT": "Không phát hiện nội dung tiêu cực thuộc phạm vi."
+    "ALERT": "Đủ điều kiện cảnh báo theo bộ điểm",
+    "CONTEXT_REVIEW": "Cần thêm bằng chứng",
+    "NO_ALERT": "Bình thường"
   },
   "priorities": {
-    "P1": "Đe dọa hoặc kêu gọi bạo lực cụ thể.",
-    "P2": "Cáo buộc sai phạm cụ thể; hoặc tiêu đề quy trách nhiệm sai phạm nhưng phần thân chưa chứng minh.",
-    "P3": "Cảnh báo tiêu cực còn lại.",
-    "NONE": "Không cảnh báo."
+    "P1": "Nguy cơ trực tiếp và cấp thiết",
+    "P2": "Nhiều hành vi độc lập hoặc cần ưu tiên",
+    "P3": "Cần xem xét",
+    "NONE": "Bình thường"
   },
-  "claim_kinds": ["factual", "legal_interpretation"],
-  "claim_status": ["unverified", "supported", "contradicted", "insufficient_context"],
-  "certainty": ["high", "medium", "low"],
-  "scope": ["in_scope", "out_of_scope", "unclear"],
-  "title_origin": ["provided", "inferred", "absent"],
-  "source_fields": ["title", "text", "image_ocr", "transcript", "shared_post_text", "author_comment_on_share"],
+  "claim_kinds": [
+    "factual",
+    "legal_interpretation"
+  ],
+  "claim_status": [
+    "unverified",
+    "supported",
+    "contradicted",
+    "insufficient_context"
+  ],
+  "certainty": [
+    "high",
+    "medium",
+    "low"
+  ],
+  "scope": [
+    "in_scope",
+    "out_of_scope",
+    "unclear"
+  ],
+  "title_origin": [
+    "provided",
+    "inferred",
+    "absent"
+  ],
+  "source_fields": [
+    "title",
+    "text",
+    "image_ocr",
+    "transcript",
+    "shared_post_text",
+    "author_comment_on_share"
+  ],
   "summary_max_characters": 400,
   "reason_max_characters": 1200,
   "max_targets": 8,
@@ -62,5 +127,175 @@
     "ALERT": "needs_verification",
     "CONTEXT_REVIEW": "insufficient_data",
     "NO_ALERT": "no_claims"
+  },
+  "scoring": {
+    "version": "fbcollector-score-1.1",
+    "law_id": "116/2025/QH15",
+    "effective": "2026-07-01",
+    "thresholds": {
+      "risk": 75,
+      "confidence": 85,
+      "coverage": 80,
+      "without_quote": 90
+    },
+    "coverage_weights": {
+      "text": 40,
+      "image": 20,
+      "recording": 30,
+      "comments": 10
+    },
+    "independent_bonus": 10,
+    "comments": {
+      "minimum": 10,
+      "medium_ratio": 50,
+      "high_ratio": 75,
+      "medium_bonus": 3,
+      "high_bonus": 5
+    },
+    "rules": {
+      "ordinary": [
+        0,
+        "Nhắc tên, góp ý, kiến nghị hoặc phản ánh thông thường",
+        []
+      ],
+      "ambiguous": [
+        40,
+        "Có dấu hiệu nhưng chưa rõ ngữ cảnh",
+        []
+      ],
+      "leader_criticism": [
+        75,
+        "Lời tác giả phê bình, mỉa mai hoặc hạ thấp lãnh đạo Đảng, Nhà nước khi bàn về công vụ",
+        []
+      ],
+      "state_derision": [
+        75,
+        "Lời tác giả mỉa mai hoặc chê bai cách vận hành của Nhà nước",
+        []
+      ],
+      "allegation": [
+        75,
+        "Cáo buộc sai phạm cần kiểm chứng",
+        [
+          "7.1.c",
+          "13.3.đ",
+          "13.3.g"
+        ]
+      ],
+      "misinformation": [
+        75,
+        "Thông tin có dấu hiệu sai lệch, có khả năng gây thiệt hại",
+        [
+          "7.1.c",
+          "7.1.d",
+          "13.3.a",
+          "13.3.e"
+        ]
+      ],
+      "insult": [
+        75,
+        "Lăng mạ, hạ nhục trực tiếp cá nhân",
+        [
+          "13.3.d"
+        ]
+      ],
+      "violence": [
+        90,
+        "Đe dọa gây hại hoặc thúc giục bạo lực cụ thể",
+        [
+          "7.2.d"
+        ]
+      ],
+      "incitement": [
+        75,
+        "Thúc giục gây rối, cản trở hoạt động hoặc phá hoại cụ thể",
+        [
+          "7.2.b",
+          "13.1.đ",
+          "13.2.g"
+        ]
+      ],
+      "hate": [
+        75,
+        "Kích động thù hận, kỳ thị dân tộc hoặc tôn giáo",
+        [
+          "7.1.b",
+          "13.2.b",
+          "13.2.c"
+        ]
+      ],
+      "sovereignty": [
+        75,
+        "Nghi vấn sai lệch biên giới, chủ quyền, bản đồ cần đối chiếu",
+        [
+          "13.1.e"
+        ]
+      ],
+      "impersonation": [
+        75,
+        "Nghi vấn giả mạo hình ảnh, video, giọng nói cần kiểm tra thủ công",
+        [
+          "7.2.g",
+          "13.3.c",
+          "13.3.h"
+        ]
+      ],
+      "fraud": [
+        75,
+        "Dấu hiệu mạo danh, dẫn dụ giao dịch hoặc chiếm đoạt tài sản",
+        [
+          "7.2.đ",
+          "7.2.e",
+          "13.4.c",
+          "13.4.d"
+        ]
+      ],
+      "personal_data": [
+        75,
+        "Rao bán, trao đổi hoặc phát tán dữ liệu cá nhân trái phép",
+        [
+          "7.2.h",
+          "13.4.g"
+        ]
+      ],
+      "prohibited_trade": [
+        75,
+        "Chào bán hàng cấm hoặc hàng giả",
+        [
+          "13.4.đ",
+          "13.4.h"
+        ]
+      ],
+      "exploitation": [
+        90,
+        "Dấu hiệu mua bán người hoặc xâm hại trẻ em trực tiếp",
+        [
+          "7.2.d",
+          "13.4.đ"
+        ]
+      ],
+      "gambling": [
+        75,
+        "Tổ chức hoặc mời chào đánh bạc",
+        [
+          "7.2.đ",
+          "13.4.c"
+        ]
+      ],
+      "network_abuse": [
+        75,
+        "Dấu hiệu thực hiện hành vi gây hại hoặc xâm nhập hệ thống",
+        [
+          "7.3",
+          "7.4",
+          "7.5"
+        ]
+      ],
+      "other_review": [
+        40,
+        "Trường hợp khác cần người kiểm tra đối chiếu Điều 7 hoặc 13",
+        []
+      ]
+    }
   }
 }

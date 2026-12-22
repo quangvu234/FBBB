@@ -1,14 +1,14 @@
 # Phân tích theo bộ tiêu chí nội dung
 
-Luồng mặc định: `editorial-alert-v1`. Tiêu chí gốc nằm trong ba tệp người dùng
-cung cấp: `config/editorial_rules.json`, `editorial_system_prompt.txt` và
-`editorial_post_prompt.txt`. Không có tùy chọn đổi về hai trục trong giao diện
-chính khi chế độ mới đang hoạt động. Các bộ phân tích cũ được giữ làm tương
-thích hồi quy; kết quả cũ không bị xóa khỏi lịch sử.
+Ứng dụng chỉ chạy `editorial-alert-v1` cho bài viết. Ba tệp đầu vào là
+`config/editorial_rules.json`, `config/editorial_system_prompt.txt` và
+`config/editorial_post_prompt.txt`. Phân tích bình luận và media độc lập có
+đầu ra riêng. Các kết quả bài viết theo tiêu chí trước đây vẫn đọc được.
 
-Tài liệu `EDITORIAL_ALERT.md` là kế hoạch ban đầu cho phương án chạy song song.
-Yêu cầu mới nhất được áp dụng: chế độ nội dung được bật mặc định, giao diện
-chính dùng kết quả mới, không yêu cầu duyệt từng bước triển khai.
+`analysis/ai/service.py` chuẩn bị dữ liệu dùng chung cho xem trước và phân tích.
+`editorial.py` gửi các đoạn đã đánh mã. `editorial_policy.py` đối chiếu cặp
+mã nguồn và mã trích dẫn với danh sách đã gửi, rồi khôi phục vị trí từ media.
+`assessments.py` lưu kết quả, liên kết bản gốc và bằng chứng trong cùng giao dịch.
 
 ## Hành vi
 
@@ -55,7 +55,7 @@ chí. Không tự loại một bài vì ít hơn ba từ trong chế độ mới
 
 ## Lịch sử, cache và hàng đợi
 
-- Không migration, không xóa bài, raw, bằng chứng, kết quả hoặc nhãn duyệt.
+- Schema v18 giữ ID của bài, kết quả, nguồn, bằng chứng và đánh giá trước đây.
 - Mỗi lượt mới giữ prompt nguyên văn, schema, quy tắc/hash tệp, nguồn đã
   gửi, gateway/model, token và liên kết supersedes như trước.
 - Đổi prompt hoặc tệp quy tắc làm thay cache key; không ghi đè kết quả cũ.
@@ -69,13 +69,4 @@ chí. Không tự loại một bài vì ít hơn ba từ trong chế độ mới
 `suggested_label`, `intent`, `topics`, `claims`, `evidence` vẫn tồn tại trong
 bản ghi cho API/lưu trữ tương thích. Với editorial, không dùng nhãn tương
 thích để diễn giải sai/đúng; dùng `alert.decision`, `claims_to_verify.status`
-và kết luận xác minh của người duyệt.
-
-## Kiểm tra
-
-Chạy `python -m unittest tests.test_editorial tests.test_editorial_ui -q`.
-Các phản hồi mô phỏng kiểm tra cấu trúc, nguồn và luồng xử lý; không phải
-tập vàng đo độ chính xác. Tập chờ gán nhãn hai trục cũ không tự trở thành
-gold cho tiêu chí mới. Chưa có precision/recall nghiệp vụ được xác nhận.
-
-Phần thái độ bình luận được chạy riêng khi bật `comment_sentiment_enabled`, thêm tối đa một yêu cầu model. Hợp đồng `comment-sentiment-v1` không dùng bình luận của người khác làm bằng chứng quy kết cho tác giả bài đăng. Tổng số từng nhóm do backend đếm, có chỉ báo độ phủ; không có dữ liệu/đáp án hợp lệ thì không tạo số đếm giả. Kết quả cũ và trạng thái duyệt được giữ, không tự gọi lại AI.
+để đọc kết quả.

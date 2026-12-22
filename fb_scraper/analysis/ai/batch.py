@@ -1,13 +1,15 @@
-"""Hàng đợi AI tuần tự: lưu trạng thái nguyên tử, chạy, tạm dừng và tiếp tục."""
+"""Hàng đợi AI tuần tự: lưu trạng thái nguyên tử, chạy, tạm dừng, tiếp tục và hủy."""
+
 import json
 import os
 import tempfile
 import threading
 import time
 
+from fb_scraper.analysis.ai import batch_scope, client, config, inputs, service, stages
+from fb_scraper.common.progress import observe
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.schema import now
-from fb_scraper.analysis.ai import batch_scope, client, config, inputs, service, stages
 
 
 def read(path):
@@ -37,14 +39,44 @@ def write(path, value):
 
 def summary(value):
     items = value["items"]
-    counts = {key: sum(item["status"] == key for item in items) for key in ("pending", "done", "cached", "failed", "skipped", "existing")}
-    return {**{key: entry for key, entry in value.items() if key != "items"}, **counts,
-            "total": len(items), "processed": len(items) - counts['pending'],
-            "errors": [{"post_id": item["post_id"], "error": item.get("error", "")}
-                       for item in items if item["status"] == "failed"][-10:]}
+    counts = {
+        key: sum(item["status"] == key for item in items)
+        for key in ("pending", "done", "cached", "failed", "skipped", "existing", "cancelled")
+    }
+    return {
+        **{key: entry for key, entry in value.items() if key != "items"},
+        **counts,
+        "total": len(items),
+        "processed": len(items) - counts["pending"] - counts["cancelled"],
+        "errors": [
+            {"post_id": item["post_id"], "error": item.get("error", "")}
+            for item in items
+            if item["status"] == "failed"
+        ][-10:],
+    }
 
 
-ACTIVE = {"running", "waiting", "pausing"}
+ACTIVE = {"running", "waiting", "pausing", "cancelling"}
+
+
+def _mark_cancelled(state):
+    for item in state["items"]:
+        if item["status"] == "pending":
+            item["status"] = "cancelled"
+    state.update(
+        status="cancelled",
+        finished_at=now(),
+        current_post_id=None,
+        next_retry_at=None,
+        circuit_retry_at=None,
+        pause_reason_code=None,
+        message="Đã hủy lượt phân tích. Các kết quả đã lưu được giữ nguyên.",
+    )
+
+
+def _ensure_not_cancelled(state):
+    if state["status"] in {"cancelling", "cancelled"}:
+        raise ValueError("Lượt phân tích đã hủy. Hãy bắt đầu lượt mới nếu cần.")
 
 
 class BatchQueue:
@@ -53,6 +85,49 @@ class BatchQueue:
         self.lock = threading.RLock()
         self.stop = threading.Event()
         self.thread = None
+        self.live_step = {}
+        self._progress_version = None
+
+    def progress(self):
+        """Small read-only snapshot. Do not run queue recovery or decrypt settings on a poll."""
+        with self.lock:
+            path = self.path or storage.DATA / ".ai-batch.json"
+            if not self.path and not path.exists():
+                path = storage.DATA / ".groq-batch.json"
+            try:
+                stat = path.stat()
+            except FileNotFoundError:
+                return {}
+            version = (path, stat.st_mtime_ns, stat.st_size, stat.st_ino)
+            if version != self._progress_version:
+                state = summary(read(path))
+                self._progress = {
+                    key: state.get(key)
+                    for key in (
+                        "status",
+                        "processed",
+                        "total",
+                        "failed",
+                        "started_at",
+                        "finished_at",
+                        "run_id",
+                        "current_post_id",
+                        "next_retry_at",
+                        "circuit_retry_at",
+                        "pause_reason_code",
+                    )
+                }
+                self._progress_version = version
+            row = dict(self._progress)
+            if row["status"] in ACTIVE and not self.active():
+                status = "cancelled" if row["status"] == "cancelling" else "paused"
+                row.update(status=status, current_post_id=None, next_retry_at=None)
+            if row["current_post_id"]:
+                row.update(self.live_step)
+            return row
+
+    def _show_step(self, stage, model):
+        self.live_step = {"stage": stage, "model": model}
 
     def _path(self):
         if self.path:
@@ -72,69 +147,146 @@ class BatchQueue:
 
     def _load(self):
         state = read(self._path())
-        if state["status"] in ACTIVE and not self.active():
-            state.update(status="paused", current_post_id=None, next_retry_at=None,
-                         message="Server đã khởi động lại. Bấm Tiếp tục để xử lý các bài còn lại.")
+        if state["status"] == "cancelling" and not self.active():
+            _mark_cancelled(state)
+            write(self._path(), state)
+        elif state["status"] in ACTIVE and not self.active():
+            state.update(
+                status="paused",
+                current_post_id=None,
+                next_retry_at=None,
+                message="Server đã khởi động lại. Bấm Tiếp tục để xử lý các bài còn lại.",
+            )
             write(self._path(), state)
         return state
 
     def state(self):
         with self.lock:
-            state=self._load()
-            return {**summary(state), 'requires_new_run': bool(state['items'] and batch_scope.active_profile()
-                    and state.get('analysis_profile') != batch_scope.active_profile())}
+            state = self._load()
+            return {
+                **summary(state),
+                "requires_new_run": bool(
+                    state["items"] and state.get("analysis_profile") != batch_scope.PROMPT_VERSION
+                ),
+            }
 
     def _launch(self, state):
         self.stop.clear()
-        scope = (f"{len(state['post_ids'])} bài đã chọn" if state.get('post_ids') else
-                 f"lượt thu thập #{state['run_id']}" if state.get('run_id') else 'toàn bộ dữ liệu')
-        state.update(status="running", message=f"Đang xử lý các bài còn thiếu kết quả trong {scope}.",
-                     current_post_id=None, next_retry_at=None)
+        scope = (
+            f"{len(state['post_ids'])} bài đã chọn"
+            if state.get("post_ids")
+            else f"lượt thu thập #{state['run_id']}"
+            if state.get("run_id")
+            else "toàn bộ dữ liệu"
+        )
+        target = "tất cả bài" if state.get("scope") == "all" else "bài cần xử lý"
+        state.update(
+            status="running",
+            message=f"Đang phân tích {target} trong {scope}.",
+            current_post_id=None,
+            next_retry_at=None,
+            pause_reason_code=None,
+            circuit_retry_at=None,
+        )
         write(self._path(), state)
         self.thread = threading.Thread(target=self._run, daemon=True, name="ai-all-posts")
         self.thread.start()
         return summary(state)
 
-    def start(self, interval=15, *, run_id=None, include_stale=False, post_ids=None, profile_id=None):
-        batch_scope.validate(run_id, include_stale)
-        if post_ids is not None and (not isinstance(post_ids,list) or not 1<=len(post_ids)<=200
-                or any(type(value) is not int or not 0<value<2**63 for value in post_ids)):
-            raise ValueError('Chọn từ 1 đến 200 ID bài hợp lệ.')
+    def start(
+        self,
+        interval=15,
+        *,
+        run_id=None,
+        include_stale=False,
+        post_ids=None,
+        profile_id=None,
+        scope="pending",
+        expected_total=None,
+    ):
+        batch_scope.validate(run_id, include_stale, scope)
+        if expected_total is not None and (type(expected_total) is not int or expected_total < 1):
+            raise ValueError("Số bài xác nhận không hợp lệ.")
+        if post_ids is not None and (
+            not isinstance(post_ids, list)
+            or not post_ids
+            or any(type(value) is not int or not 0 < value < 2**63 for value in post_ids)
+        ):
+            raise ValueError("Chọn ít nhất một mã bài viết hợp lệ.")
         if type(interval) not in (int, float) or not 0 <= interval <= 120:
             raise ValueError("Thời gian nghỉ giữa các yêu cầu phải từ 0 đến 120 giây.")
         with self.lock:
             if self.active():
                 raise ValueError("Hàng đợi AI đang chạy. Hãy chờ hoặc tạm dừng.")
-            settings=config.load(profile_id) if profile_id is not None else config.load()
-            stage_plan=stages.capture(profile_id) or False
+            settings = config.load(profile_id) if profile_id is not None else config.load()
+            stage_plan = stages.capture(profile_id) or False
             if not stage_plan and not settings["api_key"]:
                 raise ValueError("Hãy lưu API key trước khi phân tích hàng loạt.")
             with inputs.connect() as db:
-                identities = batch_scope.candidates(db, run_id, include_stale)
+                identities = batch_scope.candidates(db, run_id, include_stale, scope)
                 if post_ids is not None:
-                    chosen=set(post_ids)
-                    identities=[identity for identity in identities if identity in chosen]
+                    chosen = set(post_ids)
+                    identities = [identity for identity in identities if identity in chosen]
+            if expected_total is not None and expected_total != len(identities):
+                raise ValueError("Số bài đã thay đổi. Hãy kiểm tra lại trước khi bắt đầu.")
             if not identities:
-                raise ValueError("Không còn bài chưa phân tích trong phạm vi đã chọn. Kết quả cũ được giữ nguyên.")
+                if scope == "all":
+                    raise ValueError("Không có bài nào trong phạm vi đã chọn.")
+                raise ValueError(
+                    "Không còn bài chưa phân tích trong phạm vi đã chọn. Kết quả cũ được giữ nguyên."
+                )
             if stage_plan:
-                settings,_,_=stages.resolve(stage_plan,stages.detect(identities[0]))
-                if not settings['api_key']:raise ValueError('Cấu hình bước phân tích chưa có API key.')
-            state = {"started_at": now(), "interval": interval, "tokens": 0, 'run_id':run_id, 'include_stale':include_stale,
-                     'post_ids':list(dict.fromkeys(post_ids)) if post_ids is not None else None,
-                     'profile_id':settings.get('profile_id'),'profile_revision':settings.get('profile_revision'),
-                     'profile_name':settings.get('profile_name'),
-                     'stage_plan':stage_plan,
-                     'analysis_profile':batch_scope.active_profile(),
-                     "items": [{"post_id": key, "status": "pending"} for key in identities]}
+                settings, _ = stages.resolve(stage_plan, stages.detect(identities[0]))
+                if not settings["api_key"]:
+                    raise ValueError("Cấu hình bước phân tích chưa có API key.")
+            state = {
+                "started_at": now(),
+                "scope": scope,
+                "interval": interval,
+                "tokens": 0,
+                "run_id": run_id,
+                "include_stale": include_stale,
+                "post_ids": list(dict.fromkeys(post_ids)) if post_ids is not None else None,
+                "profile_id": settings.get("profile_id"),
+                "profile_revision": settings.get("profile_revision"),
+                "profile_name": settings.get("profile_name"),
+                "stage_plan": stage_plan,
+                "analysis_profile": batch_scope.PROMPT_VERSION,
+                "items": [{"post_id": key, "status": "pending"} for key in identities],
+            }
             return self._launch(state)
 
     def pause(self):
         with self.lock:
             state = self._load()
-            if self.active():
-                self.stop.set()
-                state.update(status="pausing", message="Đang tạm dừng; chờ yêu cầu hiện tại kết thúc.")
+            if self.active() and state["status"] in {"running", "waiting"}:
+                state.update(status="pausing", message="Đang chờ yêu cầu hiện tại kết thúc để tạm dừng.")
                 write(self._path(), state)
+                self.stop.set()
+            return summary(state)
+
+    def cancel(self, started_at=None):
+        """Dừng nhận bài mới, giữ kết quả của yêu cầu đã gửi và đóng hàng đợi."""
+        with self.lock:
+            state = self._load()
+            if started_at is not None and started_at != state.get("started_at"):
+                raise ValueError("Hàng đợi đã thay đổi. Hãy kiểm tra lượt hiện tại trước khi hủy.")
+            if state["status"] in {"cancelling", "cancelled"}:
+                return summary(state)
+            if state["status"] not in {"running", "waiting", "pausing", "paused"}:
+                raise ValueError("Không có lượt phân tích nào có thể hủy.")
+            if self.active():
+                state.update(
+                    status="cancelling",
+                    message="Đang hủy. Hệ thống sẽ chờ yêu cầu đang xử lý kết thúc.",
+                    next_retry_at=None,
+                    circuit_retry_at=None,
+                    pause_reason_code=None,
+                )
+            else:
+                _mark_cancelled(state)
+            write(self._path(), state)
+            self.stop.set()
             return summary(state)
 
     def resume(self):
@@ -142,16 +294,26 @@ class BatchQueue:
             if self.active():
                 raise ValueError("Hàng đợi AI vẫn đang chạy hoặc đang tạm dừng.")
             state = self._load()
-            if state.get('stage_plan'):stages.checked(state['stage_plan'])
-            if not state.get('profile_id') and config._read().get('active_profile_id'):
-                raise ValueError('Hàng đợi cũ chưa ghi cấu hình kết nối. Hãy tạo lượt mới cho các bài còn thiếu kết quả.')
-            if batch_scope.active_profile() and state.get('analysis_profile') != batch_scope.active_profile():
-                raise ValueError('Hàng đợi thuộc tiêu chí cũ. Chọn lượt thu thập và bắt đầu hàng đợi mới theo tiêu chí hiện hành.')
+            _ensure_not_cancelled(state)
+            if state.get("stage_plan"):
+                stages.checked(state["stage_plan"])
+            if not state.get("profile_id") and config._read().get("active_profile_id"):
+                raise ValueError(
+                    "Hàng đợi cũ chưa ghi cấu hình kết nối. Hãy tạo lượt mới cho các bài còn thiếu kết quả."
+                )
+            if state.get("analysis_profile") != batch_scope.PROMPT_VERSION:
+                raise ValueError(
+                    "Hàng đợi thuộc tiêu chí cũ. Chọn lượt thu thập và bắt đầu hàng đợi mới theo tiêu chí hiện hành."
+                )
             if not any(item["status"] == "pending" for item in state["items"]):
                 raise ValueError("Không có bài còn chờ. Chọn phạm vi để tạo hàng đợi mới.")
-            settings=config.load(state['profile_id']) if state.get('profile_id') else config.load()
-            if state.get('profile_revision') is not None and state['profile_revision']!=settings.get('profile_revision'):
-                raise ValueError('Cấu hình AI đã thay đổi. Hãy tạo lượt phân tích mới.')
+            settings = (
+                config.load(state["profile_id"]) if state.get("profile_id") else config.load()
+            )
+            if state.get("profile_revision") is not None and state[
+                "profile_revision"
+            ] != settings.get("profile_revision"):
+                raise ValueError("Cấu hình API đã thay đổi. Hãy tạo lượt phân tích mới.")
             if not settings["api_key"]:
                 raise ValueError("Hãy lưu API key trước khi tiếp tục.")
             return self._launch(state)
@@ -160,30 +322,49 @@ class BatchQueue:
         """Chỉ xếp lại bài lỗi; giữ bài thành công và xử lý tiếp bài còn chờ."""
         with self.lock:
             if self.active():
-                raise ValueError("Hãy tạm dừng và chờ yêu cầu hiện tại kết thúc trước khi thử lại bài lỗi.")
+                raise ValueError(
+                    "Hãy tạm dừng và chờ yêu cầu hiện tại kết thúc trước khi thử lại bài lỗi."
+                )
             state = self._load()
-            if state.get('stage_plan'):stages.checked(state['stage_plan'])
-            if not state.get('profile_id') and config._read().get('active_profile_id'):
-                raise ValueError('Hàng đợi cũ chưa ghi cấu hình kết nối. Hãy tạo lượt mới cho các bài còn thiếu kết quả.')
-            if batch_scope.active_profile() and state.get('analysis_profile') != batch_scope.active_profile():
-                raise ValueError('Hàng đợi thuộc tiêu chí cũ. Hãy tạo hàng đợi mới theo tiêu chí hiện hành.')
+            _ensure_not_cancelled(state)
+            if state.get("stage_plan"):
+                stages.checked(state["stage_plan"])
+            if not state.get("profile_id") and config._read().get("active_profile_id"):
+                raise ValueError(
+                    "Hàng đợi cũ chưa ghi cấu hình kết nối. Hãy tạo lượt mới cho các bài còn thiếu kết quả."
+                )
+            if state.get("analysis_profile") != batch_scope.PROMPT_VERSION:
+                raise ValueError(
+                    "Hàng đợi thuộc tiêu chí cũ. Hãy tạo hàng đợi mới theo tiêu chí hiện hành."
+                )
             if not any(item["status"] == "failed" for item in state["items"]):
                 raise ValueError("Không có bài lỗi để thử lại trong hàng đợi này.")
-            settings=config.load(state['profile_id']) if state.get('profile_id') else config.load()
-            if state.get('profile_revision') is not None and state['profile_revision']!=settings.get('profile_revision'):
-                raise ValueError('Cấu hình AI đã thay đổi. Hãy tạo lượt phân tích mới.')
+            settings = (
+                config.load(state["profile_id"]) if state.get("profile_id") else config.load()
+            )
+            if state.get("profile_revision") is not None and state[
+                "profile_revision"
+            ] != settings.get("profile_revision"):
+                raise ValueError("Cấu hình API đã thay đổi. Hãy tạo lượt phân tích mới.")
             if not settings["api_key"]:
                 raise ValueError("Hãy lưu API key trước khi thử lại.")
-            state["items"] = [{"post_id": item["post_id"], "status": "pending"}
-                              if item["status"] == "failed" else item for item in state["items"]]
+            state["items"] = [
+                {"post_id": item["post_id"], "status": "pending"}
+                if item["status"] == "failed"
+                else item
+                for item in state["items"]
+            ]
             state.pop("finished_at", None)
             return self._launch(state)
 
     def _update(self, **changes):
         with self.lock:
+            if self.stop.is_set():
+                return False
             state = read(self._path())
             state.update(changes)
             write(self._path(), state)
+            return True
 
     def _finish_item(self, index, **changes):
         with self.lock:
@@ -201,19 +382,59 @@ class BatchQueue:
             self.stop.wait(min(1, max(0, deadline - time.time())))
         self._update(next_retry_at=None)
 
-    def _process(self, index, post_id, include_stale=False, profile_id=None, profile_revision=None,stage_plan=None):
+    def _process(
+        self,
+        index,
+        post_id,
+        include_stale=False,
+        profile_id=None,
+        profile_revision=None,
+        stage_plan=None,
+        scope="pending",
+    ):
         attempts = 0
         while not self.stop.is_set():
-            self._update(current_post_id=post_id, status="running", message=f"Đang phân tích bài #{post_id}.")
+            self.live_step = {}
+            if not self._update(
+                current_post_id=post_id, status="running", message=f"Đang phân tích bài #{post_id}."
+            ):
+                return None
             try:
-                selected={'profile_id':profile_id,'profile_revision':profile_revision} if profile_id is not None else {}
-                if stage_plan is not None:selected['stage_plan']=stage_plan
-                result = service.analyze({"post_id": post_id, "automatic": True, 'skip_existing':True, 'include_stale':include_stale,**selected})
-                self._finish_item(index, status='existing' if result.get('already_analyzed') else 'skipped' if result.get('skipped') else "cached" if result["cached"] else "done",
-                                  assessment_id=result.get("id"),
-                                  gate=result.get('gate'),
-                                  tokens=0 if result["cached"] else result["usage"].get("total_tokens", 0))
-                return not result["cached"] and result.get('processing',{}).get('request_count',1)>0
+                selected = (
+                    {"profile_id": profile_id, "profile_revision": profile_revision}
+                    if profile_id is not None
+                    else {}
+                )
+                if stage_plan is not None:
+                    selected["stage_plan"] = stage_plan
+                with observe(self._show_step):
+                    result = service.analyze(
+                        {
+                            "post_id": post_id,
+                            "automatic": True,
+                            "skip_existing": scope != "all",
+                            "force": scope == "all",
+                            "include_stale": include_stale,
+                            **selected,
+                        }
+                    )
+                self._finish_item(
+                    index,
+                    status="existing"
+                    if result.get("already_analyzed")
+                    else "skipped"
+                    if result.get("skipped")
+                    else "cached"
+                    if result["cached"]
+                    else "done",
+                    assessment_id=result.get("id"),
+                    gate=result.get("gate"),
+                    tokens=0 if result["cached"] else result["usage"].get("total_tokens", 0),
+                )
+                return (
+                    not result["cached"]
+                    and result.get("processing", {}).get("request_count", 1) > 0
+                )
             except client.AIError as error:
                 if error.code == "busy":
                     self.stop.wait(1)
@@ -221,11 +442,39 @@ class BatchQueue:
                 if error.code == "rate_limit":
                     attempts += 1
                     if error.retry_after is not None and error.retry_after <= 300 and attempts <= 3:
-                        self._update(status="waiting", message="Chạm hạn mức AI, đang chờ theo Retry-After.")
+                        self._update(
+                            status="waiting", message="Chạm hạn mức AI, đang chờ theo Retry-After."
+                        )
                         self._wait(error.retry_after)
                         continue
-                if error.code in {"rate_limit", "authentication", "model_access", "connection", "timeout", "upstream_unavailable", 'daily_cap','circuit_open','capability','configuration_changed'}:
-                    self._update(status="paused", current_post_id=None, message=str(error))
+                if error.code in {
+                    "rate_limit",
+                    "authentication",
+                    "model_access",
+                    "connection",
+                    "timeout",
+                    "upstream_unavailable",
+                    "daily_cap",
+                    "circuit_open",
+                    "capability",
+                    "configuration_changed",
+                    "response_envelope",
+                    "response_incomplete",
+                }:
+                    gateway_wait = error.code in {
+                        "circuit_open",
+                        "rate_limit",
+                        "upstream_unavailable",
+                    } and bool(error.retry_after)
+                    self._update(
+                        status="paused",
+                        current_post_id=None,
+                        message=str(error),
+                        pause_reason_code="provider_retry" if gateway_wait else error.code,
+                        circuit_retry_at=round(time.time() * 1000 + error.retry_after * 1000)
+                        if gateway_wait
+                        else None,
+                    )
                     return None
                 self._finish_item(index, status="failed", error=str(error), code=error.code)
                 return True
@@ -243,23 +492,49 @@ class BatchQueue:
                     break
                 if item["status"] != "pending":
                     continue
-                needs_delay = self._process(index, item["post_id"], initial.get('include_stale',False),initial.get('profile_id'),initial.get('profile_revision'),initial.get('stage_plan',False))
-                if needs_delay is None:
+                needs_delay = self._process(
+                    index,
+                    item["post_id"],
+                    initial.get("include_stale", False),
+                    initial.get("profile_id"),
+                    initial.get("profile_revision"),
+                    initial.get("stage_plan", False),
+                    initial.get("scope", "pending"),
+                )
+                if needs_delay is None or self.stop.is_set():
                     break
-                if needs_delay and any(other["status"] == "pending" for other in initial["items"][index + 1:]):
+                if needs_delay and any(
+                    other["status"] == "pending" for other in initial["items"][index + 1 :]
+                ):
                     self._wait(initial["interval"])
-            with self.lock:
-                state = read(self._path())
-                pending = any(item["status"] == "pending" for item in state["items"])
-                state.update(current_post_id=None, next_retry_at=None)
-                if not pending:
-                    state.update(status="completed", finished_at=now(), message="Đã xử lý hết hàng đợi. Xem số bài lỗi nếu có.")
-                elif self.stop.is_set() or state["status"] != "paused":
-                    state.update(status="paused", message="Đã tạm dừng. Có thể tiếp tục các bài còn lại.")
-                write(self._path(), state)
         except Exception:
-            # Không lưu exception thô: có thể chứa dữ liệu bài hoặc thông tin transport.
-            self._update(status="paused", current_post_id=None, message="Hàng đợi gặp lỗi cục bộ; hãy kiểm tra và tiếp tục.")
+            # Không lưu lỗi thô vì có thể chứa nội dung hoặc thông tin kết nối.
+            self._finish_run(failed=True)
+        else:
+            self._finish_run()
+
+    def _finish_run(self, failed=False):
+        with self.lock:
+            state = read(self._path())
+            state.update(current_post_id=None, next_retry_at=None)
+            if state["status"] == "cancelling":
+                _mark_cancelled(state)
+            elif failed:
+                state.update(
+                    status="paused",
+                    message="Hàng đợi gặp lỗi cục bộ. Hãy kiểm tra và tiếp tục.",
+                )
+            elif not any(item["status"] == "pending" for item in state["items"]):
+                state.update(
+                    status="completed",
+                    finished_at=now(),
+                    message="Đã xử lý hết hàng đợi. Xem số bài lỗi nếu có.",
+                )
+            elif self.stop.is_set() or state["status"] != "paused":
+                state.update(
+                    status="paused", message="Đã tạm dừng. Có thể tiếp tục các bài còn lại."
+                )
+            write(self._path(), state)
 
 
 QUEUE = BatchQueue()

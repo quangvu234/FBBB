@@ -7,14 +7,15 @@
   hiểu là giờ Việt Nam (UTC+7) rồi lưu dạng ISO UTC như dữ liệu crawler.
 - Mỗi bài ghi nhận nguồn (sources.source_type='dataset') và metadata collection_method='import'.
 """
+
 import csv
-from contextlib import closing
-from datetime import datetime, timedelta, timezone
 import hashlib
 import io
 import json
-from pathlib import Path
 import sqlite3
+from contextlib import closing
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 from fb_scraper.analysis.text import normalize
 from fb_scraper.common.numbers import parse_count
@@ -25,11 +26,39 @@ from fb_scraper.storage.source_store import write_source
 VN_TZ = timezone(timedelta(hours=7))
 FIELD_ALIASES = {
     "post_id": ("post_id", "post_key", "id", "postid", "post id", "ma_bai", "fb_id"),
-    "content": ("content", "text", "message", "post_text", "noi_dung", "nội dung", "body", "caption"),
+    "content": (
+        "content",
+        "text",
+        "message",
+        "post_text",
+        "noi_dung",
+        "nội dung",
+        "body",
+        "caption",
+    ),
     "url": ("url", "link", "permalink", "post_url", "permalink_url"),
-    "author": ("author", "user", "username", "page_name", "page", "tac_gia", "tác giả", "from", "name"),
+    "author": (
+        "author",
+        "user",
+        "username",
+        "page_name",
+        "page",
+        "tac_gia",
+        "tác giả",
+        "from",
+        "name",
+    ),
     "author_url": ("author_url", "profile_url", "user_url"),
-    "posted_at": ("posted_at", "created_time", "created_at", "time", "date", "timestamp", "ngay_dang", "ngày đăng"),
+    "posted_at": (
+        "posted_at",
+        "created_time",
+        "created_at",
+        "time",
+        "date",
+        "timestamp",
+        "ngay_dang",
+        "ngày đăng",
+    ),
     "likes": ("likes", "reactions", "reaction_count", "like_count"),
     "comments": ("comments_count", "comment_count", "num_comments"),
     "shares": ("shares", "share_count", "num_shares"),
@@ -38,10 +67,31 @@ FIELD_ALIASES = {
     "label": ("label", "is_scam", "nhan", "nhãn", "ground_truth"),
     "top_comments": ("top_comments", "comments", "comment_list"),
 }
-DATE_FORMATS = ("%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%Y-%m-%d", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y %H:%M",
-                "%d/%m/%Y", "%d-%m-%Y %H:%M", "%d-%m-%Y", "%m/%d/%Y %I:%M %p", "%Y/%m/%d %H:%M", "%Y/%m/%d")
+DATE_FORMATS = (
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%Y-%m-%d",
+    "%d/%m/%Y %H:%M:%S",
+    "%d/%m/%Y %H:%M",
+    "%d/%m/%Y",
+    "%d-%m-%Y %H:%M",
+    "%d-%m-%Y",
+    "%m/%d/%Y %I:%M %p",
+    "%Y/%m/%d %H:%M",
+    "%Y/%m/%d",
+)
 POSITIVE_LABELS = {"1", "true", "yes", "scam", "lua dao", "lừa đảo", "fraud", "positive", "co"}
-NEGATIVE_LABELS = {"0", "false", "no", "legit", "binh thuong", "bình thường", "negative", "khong", "không"}
+NEGATIVE_LABELS = {
+    "0",
+    "false",
+    "no",
+    "legit",
+    "binh thuong",
+    "bình thường",
+    "negative",
+    "khong",
+    "không",
+}
 
 
 def normalize_time(value):
@@ -124,10 +174,15 @@ def read_rows(path, file_format=None, table=None, data=None):
         uri = Path(path).resolve().as_uri() + "?mode=ro"
         with closing(sqlite3.connect(uri, uri=True)) as source:
             source.row_factory = sqlite3.Row
-            names = {row[0] for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+            names = {
+                row[0]
+                for row in source.execute("SELECT name FROM sqlite_master WHERE type='table'")
+            }
             table = table or ("posts" if "posts" in names else None)
             if table not in names:
-                raise ValueError(f"Không tìm thấy bảng '{table}'. Có các bảng: {', '.join(sorted(names))}")
+                raise ValueError(
+                    f"Không tìm thấy bảng '{table}'. Có các bảng: {', '.join(sorted(names))}"
+                )
             return [dict(row) for row in source.execute(f'SELECT * FROM "{table}"')], "sqlite"
     raw = data if data is not None else Path(path).read_bytes()
     text = raw.decode("utf-8-sig")
@@ -135,12 +190,16 @@ def read_rows(path, file_format=None, table=None, data=None):
         sample = text[:4096]
         dialect = csv.Sniffer().sniff(sample, delimiters=",;\t") if sample.strip() else csv.excel
         return list(csv.DictReader(io.StringIO(text), dialect=dialect)), "csv"
-    if file_format == "jsonl" or (file_format == "json" and not text.lstrip().startswith(("[", "{"))):
+    if file_format == "jsonl" or (
+        file_format == "json" and not text.lstrip().startswith(("[", "{"))
+    ):
         return [json.loads(line) for line in text.splitlines() if line.strip()], "jsonl"
     if file_format == "json":
         payload = json.loads(text)
         if isinstance(payload, dict):
-            payload = payload.get("posts") or payload.get("data") or payload.get("items") or [payload]
+            payload = (
+                payload.get("posts") or payload.get("data") or payload.get("items") or [payload]
+            )
         return list(payload), "json"
     raise ValueError("Định dạng hỗ trợ: csv, json, jsonl, db/sqlite.")
 
@@ -157,20 +216,36 @@ def to_post(row, dataset, source_id):
         warnings.append(error)
     post_id = _pick(row, "post_id")
     if post_id in (None, ""):
-        seed = "|".join([dataset, content, str(_pick(row, "author") or ""), str(_pick(row, "posted_at") or "")])
+        seed = "|".join(
+            [dataset, content, str(_pick(row, "author") or ""), str(_pick(row, "posted_at") or "")]
+        )
         post_id = "import:" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:16]
-    post = {"post_id": str(post_id), "content": content, "url": str(_pick(row, "url") or ""),
-            "author": str(_pick(row, "author") or ""), "author_url": str(_pick(row, "author_url") or ""),
-            "posted_at": posted_at, "posted_raw": str(_pick(row, "posted_at") or "") or None,
-            "likes": _count(_pick(row, "likes")), "comments": _count(_pick(row, "comments")),
-            "shares": _count(_pick(row, "shares")), "source_id": source_id, "source": f"dataset:{dataset}",
-            "images": [str(item) for item in _list(_pick(row, "images")) if str(item).startswith("http")],
-            "is_available": None, "availability_reason": "import_not_checked"}
+    post = {
+        "post_id": str(post_id),
+        "content": content,
+        "url": str(_pick(row, "url") or ""),
+        "author": str(_pick(row, "author") or ""),
+        "author_url": str(_pick(row, "author_url") or ""),
+        "posted_at": posted_at,
+        "posted_raw": str(_pick(row, "posted_at") or "") or None,
+        "likes": _count(_pick(row, "likes")),
+        "comments": _count(_pick(row, "comments")),
+        "shares": _count(_pick(row, "shares")),
+        "source_id": source_id,
+        "source": f"dataset:{dataset}",
+        "images": [
+            str(item) for item in _list(_pick(row, "images")) if str(item).startswith("http")
+        ],
+        "is_available": None,
+        "availability_reason": "import_not_checked",
+    }
     if ocr_text:
         post["ocr"] = [{"text": ocr_text}]
     comments = [item for item in _list(_pick(row, "top_comments")) if item]
     if comments:
-        post["top_comments"] = [item if isinstance(item, dict) else {"text": str(item)} for item in comments]
+        post["top_comments"] = [
+            item if isinstance(item, dict) else {"text": str(item)} for item in comments
+        ]
     return post, parse_label(_pick(row, "label")), warnings
 
 
@@ -179,8 +254,13 @@ def import_file(db, path, *, file_format=None, table=None, dataset=None, data=No
     rows, detected = read_rows(path, file_format, table, data)
     dataset = dataset or Path(path).stem
     with db:
-        source_id = write_source(db, "dataset", f"Dataset: {dataset}", f"dataset:{dataset}",
-                                 {"collection_method": "import", "file_name": Path(path).name})
+        source_id = write_source(
+            db,
+            "dataset",
+            f"Dataset: {dataset}",
+            f"dataset:{dataset}",
+            {"collection_method": "import", "file_name": Path(path).name},
+        )
     known = storage.known_ids(db)
     seen, errors = set(), []
     stats = {"total_rows": len(rows), "inserted": 0, "updated": 0, "duplicates": 0}
@@ -196,20 +276,41 @@ def import_file(db, path, *, file_format=None, table=None, dataset=None, data=No
             existed = post["post_id"] in known
             storage.save_post(db, post)
             with db:
-                db.execute("UPDATE posts SET metadata=json_set(metadata,'$.collection_method','import',"
-                           "'$.dataset',?,'$.label',?,'$.imported_at',?) WHERE post_key=?",
-                           (dataset, label, now(), post["post_id"]))
+                db.execute(
+                    "UPDATE posts SET metadata=json_set(metadata,'$.collection_method','import',"
+                    "'$.dataset',?,'$.label',?,'$.imported_at',?) WHERE post_key=?",
+                    (dataset, label, now(), post["post_id"]),
+                )
             stats["updated" if existed else "inserted"] += 1
             known.add(post["post_id"])
             errors.extend({"row": number, "warning": warning} for warning in warnings)
         except (ValueError, TypeError) as error:
             errors.append({"row": number, "error": str(error)[:300]})
     with db:
-        db.execute("INSERT INTO import_batches(source_id,file_name,file_format,total_rows,inserted,updated,duplicates,"
-                   "errors,imported_at) VALUES(?,?,?,?,?,?,?,?,?)",
-                   (source_id, Path(path).name, detected, stats["total_rows"], stats["inserted"], stats["updated"],
-                    stats["duplicates"], json_text(errors[:500]), now()))
-        db.execute("UPDATE sources SET last_checked_at=?, collection_status='ok' WHERE id=?", (now(), source_id))
-    return {**stats, "format": detected, "dataset": dataset, "source_id": source_id,
-            "errors": [item for item in errors if "error" in item][:50],
-            "warnings": [item for item in errors if "warning" in item][:50]}
+        db.execute(
+            "INSERT INTO import_batches(source_id,file_name,file_format,total_rows,inserted,updated,duplicates,"
+            "errors,imported_at) VALUES(?,?,?,?,?,?,?,?,?)",
+            (
+                source_id,
+                Path(path).name,
+                detected,
+                stats["total_rows"],
+                stats["inserted"],
+                stats["updated"],
+                stats["duplicates"],
+                json_text(errors[:500]),
+                now(),
+            ),
+        )
+        db.execute(
+            "UPDATE sources SET last_checked_at=?, collection_status='ok' WHERE id=?",
+            (now(), source_id),
+        )
+    return {
+        **stats,
+        "format": detected,
+        "dataset": dataset,
+        "source_id": source_id,
+        "errors": [item for item in errors if "error" in item][:50],
+        "warnings": [item for item in errors if "warning" in item][:50],
+    }

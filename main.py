@@ -1,4 +1,5 @@
 """Điểm chạy chung: python main.py <lệnh> [tùy chọn]."""
+
 import argparse
 
 from fb_scraper.common.logs import setup_logging
@@ -11,20 +12,33 @@ def main():
     load_env()
     setup_logging()
 
-    parser = argparse.ArgumentParser(description="OSINT Workspace — thu thập và hỗ trợ kiểm chứng thông tin công khai.")
+    parser = argparse.ArgumentParser(
+        description="OSINT Workspace — thu thập và hỗ trợ kiểm chứng thông tin công khai."
+    )
     parser.add_argument(
         "command",
-        choices=("posts", "entity", "search", "browser", "storage", "web", "analyze", "monitor", "ocr", "foundation"),
+        choices=(
+            "posts",
+            "entity",
+            "search",
+            "browser",
+            "storage",
+            "web",
+            "analyze",
+            "monitor",
+            "ocr",
+            "foundation",
+        ),
         help="posts: bài viết; entity: cá nhân/nhóm; search: tìm kiếm; "
-             "browser: mở Chrome; storage: xuất dữ liệu; web: giao diện; "
-             "analyze: đọc kết quả kiểm chứng thông tin; monitor: thu thập định kỳ nguồn theo dõi; ocr: đọc chữ trong ảnh",
+        "browser: mở Chrome; storage: xuất dữ liệu; web: giao diện; "
+        "analyze: đọc kết quả kiểm chứng thông tin; monitor: thu thập định kỳ nguồn theo dõi; ocr: đọc chữ trong ảnh",
     )
     # REMAINDER giữ nguyên các tùy chọn phía sau lệnh để CLI tương ứng đọc.
     parser.add_argument("arguments", nargs=argparse.REMAINDER, help="tùy chọn của lệnh")
     args = parser.parse_args()
 
     # Import trễ: lệnh storage/analyze không cần nạp Playwright.
-    if args.command == 'foundation':
+    if args.command == "foundation":
         from fb_scraper.analysis.foundation_cli import run_cli
     elif args.command == "posts":
         from fb_scraper.posts.collector import run_cli

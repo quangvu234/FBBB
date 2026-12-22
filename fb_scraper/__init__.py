@@ -1,4 +1,5 @@
 """Mã nguồn thu thập Facebook, chia theo chức năng."""
+
 import logging
 
 # Traceback chỉ ghi vào file log (common/logs.py), terminal giữ thông báo ngắn bằng print().

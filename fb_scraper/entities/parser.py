@@ -1,12 +1,18 @@
 """Ghép dữ liệu DOM thành bản ghi profile hoặc nhóm; không làm I/O."""
+
 import re
 
-from fb_scraper.common.numbers import NUMBER, parse_count
-from fb_scraper.entities.text import (
-    SECTION_LABELS, UI_LINES, entity_identity, prepare_snapshot, section_lines, text_lines,
-)
-from fb_scraper.common.urls import canonical_entity_url, entity_about_url
 from fb_scraper.common.models import ENTITY_MODELS
+from fb_scraper.common.numbers import NUMBER, parse_count
+from fb_scraper.common.urls import canonical_entity_url, entity_about_url
+from fb_scraper.entities.text import (
+    SECTION_LABELS,
+    UI_LINES,
+    entity_identity,
+    prepare_snapshot,
+    section_lines,
+    text_lines,
+)
 
 
 # Ghép trang chính và trang Giới thiệu thành bản ghi chỉ gồm các trường đã chọn.
@@ -37,8 +43,14 @@ def parse_entity(url, kind, snapshots, source_url=None, partial=False):
 
     if kind == "profile":
         fields = (
-            "account_type", "bio", "followers_count", "followers_raw",
-            "work", "education", "current_city", "hometown",
+            "account_type",
+            "bio",
+            "followers_count",
+            "followers_raw",
+            "work",
+            "education",
+            "current_city",
+            "hometown",
         )
     else:
         fields = ("description", "privacy", "members_count", "members_raw", "rules")
@@ -148,7 +160,9 @@ def _read_profile_fields(record, readable_pages):
 
         follower_match = re.search(NUMBER + r"\s*(?:người theo dõi|followers?)\b", page_text, re.I)
         if not follower_match:
-            follower_match = re.search(r"(?:Followed by)\s*" + NUMBER + r"\s*(?:people)?", page_text, re.I)
+            follower_match = re.search(
+                r"(?:Followed by)\s*" + NUMBER + r"\s*(?:people)?", page_text, re.I
+            )
 
         if follower_match:
             record["followers_count"] = parse_count(follower_match.group(1))

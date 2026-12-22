@@ -3,6 +3,7 @@
 PeekNamedPipe chỉ đọc khi có dữ liệu; tránh chờ I/O đồng bộ trên stdin trong
 lúc DLL native của NumPy/SciPy/imageio đang nạp.
 """
+
 import os
 import time
 
@@ -15,8 +16,8 @@ def lines(stream, *, finished=None):
         yield from stream
         return
     import ctypes
-    from ctypes import wintypes
     import msvcrt
+    from ctypes import wintypes
 
     try:
         handle = msvcrt.get_osfhandle(stream.fileno())
@@ -30,12 +31,23 @@ def lines(stream, *, finished=None):
         yield from stream
         return
     read = kernel.ReadFile
-    read.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD,
-                     ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    read.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPVOID,
+    ]
     read.restype = wintypes.BOOL
     peek = kernel.PeekNamedPipe
-    peek.argtypes = [wintypes.HANDLE, wintypes.LPVOID, wintypes.DWORD, wintypes.LPVOID,
-                     ctypes.POINTER(wintypes.DWORD), wintypes.LPVOID]
+    peek.argtypes = [
+        wintypes.HANDLE,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        ctypes.POINTER(wintypes.DWORD),
+        wintypes.LPVOID,
+    ]
     peek.restype = wintypes.BOOL
     chunk, count, pending = ctypes.create_string_buffer(4096), wintypes.DWORD(), b""
     available = wintypes.DWORD()
@@ -44,9 +56,9 @@ def lines(stream, *, finished=None):
         if ok and not available.value:
             if finished is not None and finished():
                 if pending:
-                    yield pending.decode('utf-8', errors='replace')
+                    yield pending.decode("utf-8", errors="replace")
                 return
-            time.sleep(.05)
+            time.sleep(0.05)
             continue
         if ok:
             ok = read(handle, chunk, min(len(chunk), available.value), ctypes.byref(count), None)
@@ -58,7 +70,7 @@ def lines(stream, *, finished=None):
             if pending:
                 yield pending.decode("utf-8", errors="replace")
             return
-        pending += chunk.raw[:count.value]
+        pending += chunk.raw[: count.value]
         while b"\n" in pending:
             line, pending = pending.split(b"\n", 1)
             yield line.decode("utf-8", errors="replace")
@@ -66,9 +78,10 @@ def lines(stream, *, finished=None):
 
 def _posix_lines(stream, finished):
     import select
-    pending = b''
+
+    pending = b""
     while True:
-        ready, _, _ = select.select([stream.fileno()], [], [], .05)
+        ready, _, _ = select.select([stream.fileno()], [], [], 0.05)
         if not ready:
             if not finished():
                 continue
@@ -77,8 +90,8 @@ def _posix_lines(stream, finished):
         if not chunk:
             break
         pending += chunk
-        while b'\n' in pending:
-            line, pending = pending.split(b'\n', 1)
-            yield line.decode('utf-8', errors='replace')
+        while b"\n" in pending:
+            line, pending = pending.split(b"\n", 1)
+            yield line.decode("utf-8", errors="replace")
     if pending:
-        yield pending.decode('utf-8', errors='replace')
+        yield pending.decode("utf-8", errors="replace")

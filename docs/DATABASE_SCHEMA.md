@@ -1,6 +1,14 @@
-# Database ContentLens — schema v16
+# Database FBCollector — schema v18
 
-Database hiện hành: `data/osint/osint.db`. Có 27 bảng; mọi kết nối ghi dùng WAL và khóa ngoại. Xem [danh mục dự án](PROJECT_INVENTORY.md) và [luồng sử dụng](OSINT_WORKFLOW.md).
+Database hiện hành: `data/osint/osint.db`. Có 28 bảng; mọi kết nối ghi dùng WAL và khóa ngoại. Xem [danh mục dự án](PROJECT_INVENTORY.md) và [luồng sử dụng](OSINT_WORKFLOW.md).
+
+Migration v18 đổi tên `groq_assessments` thành `ai_assessments` tại chỗ.
+SQLite cập nhật các liên kết đến bảng, gồm cả `supersedes_id`. Hai chỉ mục
+`idx_ai_post` và `idx_ai_cache` phục vụ tra cứu lịch sử và cache.
+Nếu phát hiện hai bảng cùng tồn tại hoặc khóa ngoại không hợp lệ,
+giao dịch sẽ bị hủy. Bản sao trước khi nâng cấp nằm cạnh DB gốc.
+
+Migration v17 tạo bảng lịch, chỉ mục thời gian chạy và hai trigger tạm dừng khi tắt theo dõi. Ứng dụng sao lưu SQLite trước khi nâng cấp.
 
 Migration v16 bổ sung `media_ai_analyses` và index lịch sử. Nâng từ v15 chỉ thêm schema mới, giữ nguyên phiên bản bài/bình luận, phân tích và đánh giá; sao lưu trước thay đổi.
 
@@ -18,11 +26,12 @@ Migration v15 sao lưu SQLite đầy đủ trước khi gỡ các bảng bộ ch
 | `search_hits` | Kết quả tìm Trang/nhóm/hồ sơ |
 | `keywords` | Từ khóa và thống kê truy vấn |
 | `import_batches` | Nhật ký nhập dữ liệu |
+| `crawl_schedules` | Lịch lặp cho từng nguồn hoặc từ khóa đang bật |
 | `crawl_runs` | Lượt thu thập và lỗi/tiến độ |
 | `post_hits` | Liên kết bài với truy vấn/lượt thu thập |
 | `crawl_observations` | Quan sát phát hiện/lọc bài |
 | `entities` | Thực thể văn bản: URL/domain/điện thoại/tài khoản |
-| `groq_assessments` | Kết quả AI, hợp đồng và snapshot; tên bảng được giữ để tương thích |
+| `ai_assessments` | Lịch sử phân tích bài viết, cấu hình và dữ liệu đầu vào |
 | `ai_reviews` | Lịch sử Chính xác/Cần thêm bằng chứng/Không chính xác |
 | `media_processing_runs` | Tác vụ OCR/phiên âm media |
 | `media_segments` | Đoạn phiên âm/OCR theo thời gian |
@@ -190,6 +199,10 @@ Khóa ngoại: `source_id` → `sources.id` (NO ACTION), `run_id` → `crawl_run
 
 Khóa ngoại: `source_id` → `sources.id` (NO ACTION).
 
+### crawl_schedules
+
+Mỗi `id` gắn với đúng một `source_id` hoặc `keyword_id`, mỗi khóa chỉ xuất hiện một lần và có `ON DELETE CASCADE`. `interval_minutes` là khoảng lặp từ 1 đến 525600 phút. `options` chứa cấu hình thu thập dạng JSON. `next_at` và `last_at` lưu giây Unix. `next_at` trống khi lịch tạm dừng. `last_job` dùng để tra trạng thái trong `crawl_runs.job_id`. `last_error` ghi lỗi khi không thể bắt đầu lượt. Lịch tự động tạo lượt có `config.schedule_id`.
+
 ### crawl_runs
 
 | Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
@@ -258,7 +271,7 @@ Khóa ngoại: `run_id` → `crawl_runs.id` (NO ACTION).
 
 Khóa ngoại: `comment_id` → `comments.id` (CASCADE), `post_id` → `posts.id` (CASCADE).
 
-### groq_assessments
+### ai_assessments
 
 | Cột | Kiểu | Bắt buộc | Mặc định | Khóa chính |
 | --- | --- | --- | --- | --- |
@@ -283,7 +296,7 @@ Khóa ngoại: `comment_id` → `comments.id` (CASCADE), `post_id` → `posts.id
 | `kb_snapshot` | `TEXT` | Có | '{}' | — |
 | `supersedes_id` | `INTEGER` | Không | — | — |
 
-Khóa ngoại: `supersedes_id` → `groq_assessments.id` (NO ACTION), `post_id` → `posts.id` (CASCADE).
+Khóa ngoại: `supersedes_id` → `ai_assessments.id` (NO ACTION), `post_id` → `posts.id` (CASCADE).
 
 ### ai_reviews
 
@@ -296,7 +309,7 @@ Khóa ngoại: `supersedes_id` → `groq_assessments.id` (NO ACTION), `post_id` 
 | `note` | `TEXT` | Có | '' | — |
 | `reviewed_at` | `TEXT` | Có | — | — |
 
-Khóa ngoại: `assessment_id` → `groq_assessments.id` (CASCADE).
+Khóa ngoại: `assessment_id` → `ai_assessments.id` (CASCADE).
 
 ### media_processing_runs
 
@@ -394,7 +407,7 @@ Khóa ngoại: `post_id` → `posts.id` (NO ACTION).
 | `assessment_id` | `INTEGER` | Có | — | 1 |
 | `observation_id` | `INTEGER` | Có | — | 2 |
 
-Khóa ngoại: `observation_id` → `raw_observations.id` (NO ACTION), `assessment_id` → `groq_assessments.id` (NO ACTION).
+Khóa ngoại: `observation_id` → `raw_observations.id` (NO ACTION), `assessment_id` → `ai_assessments.id` (NO ACTION).
 
 ### comment_fingerprints
 
@@ -435,7 +448,7 @@ Khóa ngoại: `run_id` → `media_processing_runs.id` (NO ACTION), `media_id` �
 | `quote` | `TEXT` | Có | — | — |
 | `location` | `TEXT` | Có | — | — |
 
-Khóa ngoại: `frame_id` → `media_frames.id` (NO ACTION), `media_id` → `media.id` (NO ACTION), `assessment_id` → `groq_assessments.id` (NO ACTION).
+Khóa ngoại: `frame_id` → `media_frames.id` (NO ACTION), `media_id` → `media.id` (NO ACTION), `assessment_id` → `ai_assessments.id` (NO ACTION).
 
 ### model_calls
 

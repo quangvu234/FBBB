@@ -1,0 +1,407 @@
+# Bộ từ khóa tìm nội dung xuyên tạc, chống phá Đảng và Nhà nước.
+# Mỗi dòng là một từ khóa; bỏ dòng bắt đầu bằng # trước khi dán hàng loạt.
+# Nhóm A: khung bản chất chế độ
+chống phá Đảng
+chống phá Nhà nước
+chống cộng
+ba que
+phản động
+bán nước
+bán nước hại dân
+Việt gian
+tay sai
+nô lệ
+độc đảng
+một đảng
+đảng trị
+độc tài
+toàn trị
+chuyên chế
+cộng sản
+nhà nước cộng sản
+chế độ cộng sản
+Đảng cầm quyền
+dân chủ hình thức
+dân chủ giả hiệu
+không có dân chủ
+đa nguyên đa đảng
+tam quyền phân lập
+cách mạng màu
+diễn biến hòa bình
+tự diễn biến tự chuyển hóa
+lực lượng thứ ba
+phi chính trị hóa quân đội
+xã hội dân sự
+dân chủ tư sản
+nhà nước pháp quyền
+kiểm soát quyền lực
+# Nhóm B: Đảng, lãnh đạo, bộ máy
+Đảng Cộng sản Việt Nam
+đảng ta
+Bộ Chính trị
+Ban Chấp hành Trung ương
+Ban Bí thư
+Tổng bí thư
+Thường trực Ban Bí thư
+Ủy ban Kiểm tra Trung ương
+Đại hội XIV
+Đại hội Đảng lần thứ XIV
+nhân sự Đại hội XIV
+quy hoạch cán bộ
+công tác cán bộ
+bổ nhiệm
+miễn nhiệm
+từ chức
+cách chức
+kỷ luật Đảng
+kỷ luật cán bộ
+bỏ phiếu tín nhiệm
+chạy chức chạy quyền
+con ông cháu cha
+COCC
+lợi ích nhóm
+sân sau
+tư duy nhiệm kỳ
+Quốc hội
+Chính phủ
+Thủ tướng
+Chủ tịch nước
+Bộ Công an
+Bộ Quốc phòng
+Bộ Nội vụ
+Bộ Tài chính
+chính quyền địa phương
+chính quyền 2 cấp
+bỏ cấp huyện
+sáp nhập tỉnh
+34 tỉnh thành
+tinh gọn bộ máy
+sắp xếp bộ máy
+tinh giản biên chế
+cán bộ về hưu trước tuổi
+công an xã
+công an phường
+dân quân tự vệ
+nghĩa vụ quân sự
+quan chức
+trách nhiệm người đứng đầu
+# Nhóm C: tham nhũng, sai phạm, kỷ luật
+tham nhũng
+tham ô
+hối lộ
+nhận hối lộ
+đưa hối lộ
+lãng phí
+thất thoát
+biển thủ
+lợi dụng chức vụ
+lạm quyền
+câu kết
+móc ngoặc
+phong bì
+lót tay
+bôi trơn
+mãi lộ
+biếu xén
+quà Tết
+chạy án
+chạy dự án
+đấu thầu
+chỉ định thầu
+đầu tư công
+dự án nghìn tỷ
+tượng đài
+công trình
+Vạn Thịnh Phát
+Trương Mỹ Lan
+Tân Hoàng Minh
+Phúc Sơn
+Thuận An
+AIC
+SCB
+ngân hàng
+trái phiếu
+bắt tạm giam
+khởi tố
+điều tra
+truy tố
+xét xử
+án oan
+bắt oan
+giam giữ
+tạm giam
+phong tỏa tài khoản
+kê biên
+cưỡng chế
+thanh tra
+kiểm toán
+kết luận thanh tra
+sai phạm
+vi phạm
+xử lý sai phạm
+bao che
+dung dưỡng
+chìm xuồng
+# Nhóm D: kinh tế, đời sống
+nợ công
+ngân sách
+lạm phát
+giá cả
+giá xăng
+giá điện
+giá vàng
+tỷ giá
+lãi suất
+thuế
+thuế thu nhập cá nhân
+thuế bất động sản
+bảng giá đất
+sổ hồng
+sổ đỏ
+giải phóng mặt bằng
+đền bù
+tái định cư
+BOT
+cao tốc
+đường sắt cao tốc
+sân bay Long Thành
+điện hạt nhân
+thủy điện
+xả lũ
+thuế quan Mỹ
+Trump
+ngoại giao cây tre
+đối tác chiến lược toàn diện
+kinh tế thị trường
+công nhận kinh tế thị trường
+bán dẫn
+chip
+chuyển đổi số
+Đề án 06
+VNeID
+định danh
+sinh trắc học
+dữ liệu cá nhân
+bảo hiểm xã hội
+rút BHXH một lần
+thất nghiệp
+việc làm
+lương tối thiểu
+đình công
+công đoàn
+công đoàn độc lập
+phá sản
+giải thể
+nợ xấu
+tín dụng đen
+# Nhóm E: đất đai, môi trường, nông thôn
+đất đai
+Luật Đất đai
+tranh chấp đất
+khiếu nại đất đai
+khiếu kiện
+khiếu nại
+tố cáo
+đơn thư
+Formosa
+cá chết
+ô nhiễm
+ô nhiễm không khí
+bụi mịn
+PM2.5
+Hà Nội ô nhiễm
+sông Tô Lịch
+chặt cây xanh
+bê tông hóa
+sạt lở
+lũ quét
+ngập lụt
+biến đổi khí hậu
+bauxite Tây Nguyên
+khai thác cát
+khoáng sản
+cháy rừng
+nông dân
+giá nông sản
+# Nhóm F: nhân quyền, tự do, báo chí, mạng
+nhân quyền
+tự do ngôn luận
+tự do báo chí
+tự do hội họp
+tự do tín ngưỡng
+bất đồng chính kiến
+tù nhân lương tâm
+tù chính trị
+bắt blogger
+bắt nhà báo
+báo chí
+nhà báo
+blogger
+mạng xã hội
+kiểm duyệt
+chặn Facebook
+chặn Telegram
+Luật An ninh mạng
+Nghị định 72
+Nghị định 15
+Nghị định 53
+Nghị định 13
+Nghị định 168
+Luật Báo chí
+Luật Tiếp cận thông tin
+Luật Căn cước
+cư trú
+tạm trú
+tạm vắng
+hộ khẩu
+thường trú
+tòa án
+viện kiểm sát
+tư pháp
+tử hình
+đặc xá
+giám đốc thẩm
+tái thẩm
+luật sư
+đoàn luật sư
+trợ giúp pháp lý
+NGO
+tổ chức phi chính phủ
+hội đoàn
+# Nhóm G: chủ quyền, biển đảo, biên giới, lịch sử
+chủ quyền
+biển đảo
+Hoàng Sa
+Trường Sa
+Gạc Ma
+Hải chiến Trường Sa
+đường lưỡi bò
+đường chín đoạn
+giàn khoan
+Hải Dương 981
+biên giới
+biên giới phía Bắc
+biên giới Việt Trung
+cột mốc biên giới
+Bắc Luân
+Móng Cái
+Trung Quốc
+Trung Quốc xả lũ
+thủy điện Trung Quốc
+hàng hóa Trung Quốc
+tiểu ngạch
+Campuchia
+Pol Pot
+1979
+1956
+Cải cách ruộng đất
+Nhân văn Giai phẩm
+bao cấp
+Đổi Mới
+sử liệu
+sách sử
+giảng dạy lịch sử
+# Nhóm H: tôn giáo, dân tộc
+tôn giáo
+Công giáo
+Tin lành
+Phật giáo
+Giáo hội Phật giáo
+Thích Minh Tuệ
+Tòa Giám mục
+Linh mục
+Hội thánh
+đất đạo
+đất nhà thờ
+Đức Mẹ La Vang
+dân tộc thiểu số
+Khmer
+Khmer Krom
+Tây Nguyên
+người Thượng
+Montagnard
+Tin lành Đêga
+Đắk Lắk
+Gia Lai
+đất đai dân tộc
+tiếng dân tộc
+bản sắc
+# Nhóm I: từ khóa dẫn dụ, bắt trend
+sự thật về
+vạch trần
+phơi bày
+vén màn
+góc khuất
+khuất tất
+bưng bít
+che giấu
+ít ai biết
+hiếm ai nói
+bóc phốt
+tâm thư
+thư ngỏ
+kiến nghị
+gửi Đảng
+gửi Nhà nước
+người dân hỏi
+ai trả lời
+đến bao giờ
+lời hứa
+khẩu hiệu
+đánh tráo khái niệm
+nhìn lại
+hồ sơ
+bài học
+cảnh báo
+đính chính
+xuyên tạc
+fake news
+tin giả
+kiểm chứng
+phản biện
+đối chiếu
+# Nhóm J: tổ chức, nguồn, nhân vật thường có nội dung chống phá
+Việt Tân
+Đảng Việt Tân
+Khối 8406
+Liên đoàn người Việt
+Chính phủ Việt Nam tự do
+Quốc hội Việt Nam tự do
+BBC Tiếng Việt
+RFA
+VOA Tiếng Việt
+RFI Tiếng Việt
+Đài Á Châu Tự do
+Luật Khoa
+Nghiên cứu quốc tế
+Dân làm báo
+BPS
+Nguyễn Văn Đài
+Lê Đình Lượng
+Trần Đức Thạch
+Cù Huy Hà Vũ
+Nguyễn Tiến Trung
+Lê Quốc Quân
+Phạm Thanh Nghiêm
+Nguyễn Lân Thắng
+Dương Quốc Chính
+nhà bất đồng chính kiến
+# Nhóm K: so sánh quốc tế, xếp hạng
+Triều Tiên
+Cuba
+Liên Xô
+Đông Âu
+Singapore
+Hàn Quốc
+Nhật Bản
+Đài Loan
+xếp hạng
+chỉ số
+PCI
+PAPI
+PAR Index
+SIPAS
+báo cáo nhân quyền
+Hoa Kỳ
+EU
+ASEAN

@@ -3,14 +3,18 @@
 normalize() giữ chữ có dấu; fold() tạo khóa không dấu và mở rộng viết tắt.
 Không thay nội dung gốc trong database, không tính điểm hay khớp luật lừa đảo.
 """
+
 import re
 import unicodedata
 
 ZERO_WIDTH_RE = re.compile("[​-‏⁠﻿­]")
 SPACE_RE = re.compile(r"[ \t\r\f\v 　]+")
 NEWLINES_RE = re.compile(r"\n{3,}")
-URL_RE = re.compile(r"(?:https?://|www\.)[^\s<>\"']+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|vn|net|org|info|xyz|top|"
-                    r"io|me|cc|club|online|site|shop|app|link|ly)(?:/[^\s<>\"']*)?", re.I)
+URL_RE = re.compile(
+    r"(?:https?://|www\.)[^\s<>\"']+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|vn|net|org|info|xyz|top|"
+    r"io|me|cc|club|online|site|shop|app|link|ly)(?:/[^\s<>\"']*)?",
+    re.I,
+)
 # Chữ cái bị tách bằng dấu chấm/gạch/sao/khoảng trắng đơn: "n.ạ.p", "n-a-p", "z a l o".
 SPLIT_LETTERS_RE = re.compile(r"\b(?:[^\W\d_][.\-_*·]){2,}[^\W\d_]\b")
 SPACED_LETTERS_RE = re.compile(r"\b(?:[^\W\d_] ){3,}[^\W\d_]\b")
@@ -20,16 +24,42 @@ TOKEN_RE = re.compile(r"[^\W_]+(?:[.,]\d+)*%?", re.U)
 # Viết tắt/teencode thường gặp trong bài tuyển dụng, đầu tư (áp dụng trên chữ thường có dấu).
 # Chỉ gồm viết tắt ít nhập nhằng ("hong" không có vì trùng "hoa hồng", "kh" trùng "khách hàng").
 ABBREVIATIONS = {
-    "ctv": "cộng tác viên", "nv": "nhiệm vụ", "ln": "lợi nhuận", "ib": "inbox", "ibx": "inbox",
-    "ko": "không", "k0": "không", "hok": "không", "khg": "không",
-    "dc": "được", "đc": "được", "dk": "đăng ký", "đk": "đăng ký", "sdt": "số điện thoại", "sđt": "số điện thoại",
-    "tk": "tài khoản", "stk": "số tài khoản", "ck": "chuyển khoản", "tn": "thu nhập",
-    "vnd": "đồng", "vnđ": "đồng", "zl": "zalo", "tele": "telegram", "tlg": "telegram",
-    "kn": "kinh nghiệm", "hh": "hoa hồng", "sl": "số lượng",
-    "mmo": "kiếm tiền online", "x2": "nhân đôi", "x3": "nhân ba",
+    "ctv": "cộng tác viên",
+    "nv": "nhiệm vụ",
+    "ln": "lợi nhuận",
+    "ib": "inbox",
+    "ibx": "inbox",
+    "ko": "không",
+    "k0": "không",
+    "hok": "không",
+    "khg": "không",
+    "dc": "được",
+    "đc": "được",
+    "dk": "đăng ký",
+    "đk": "đăng ký",
+    "sdt": "số điện thoại",
+    "sđt": "số điện thoại",
+    "tk": "tài khoản",
+    "stk": "số tài khoản",
+    "ck": "chuyển khoản",
+    "tn": "thu nhập",
+    "vnd": "đồng",
+    "vnđ": "đồng",
+    "zl": "zalo",
+    "tele": "telegram",
+    "tlg": "telegram",
+    "kn": "kinh nghiệm",
+    "hh": "hoa hồng",
+    "sl": "số lượng",
+    "mmo": "kiếm tiền online",
+    "x2": "nhân đôi",
+    "x3": "nhân ba",
 }
-ABBREVIATION_RE = re.compile(r"(?<![\w])(" + "|".join(sorted(map(re.escape, ABBREVIATIONS), key=len, reverse=True))
-                             + r")(?![\w])")
+ABBREVIATION_RE = re.compile(
+    r"(?<![\w])("
+    + "|".join(sorted(map(re.escape, ABBREVIATIONS), key=len, reverse=True))
+    + r")(?![\w])"
+)
 # "k" đứng riêng là "không" (k cần kinh nghiệm), nhưng "500k", "500 k" là số tiền.
 LONE_K_RE = re.compile(r"(?<![\w])(?<!\d )k(?![\w])")
 

@@ -1,0 +1,130 @@
+.subjects .hint {
+  color: var(--ink-2);
+  margin: 0 0 20px;
+  max-width: 85ch;
+  line-height: 1.6;
+}
+#subject-form,
+.subject-tools,
+.subject-list footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+#subject-form {
+  align-items: end;
+  padding: 18px 20px;
+  margin-bottom: 20px;
+}
+#subject-form label {
+  display: grid;
+  gap: 6px;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+#subject-form label:first-child {
+  flex-grow: 2;
+}
+.subject-tools {
+  margin-bottom: 16px;
+}
+.subject-tools input {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.subject-tools select {
+  width: auto;
+  min-width: 190px;
+}
+.subject-list .section-head {
+  flex-wrap: wrap;
+}
+#rows,
+.subject-list footer {
+  padding-inline: 20px;
+}
+.subject-list footer {
+  padding-bottom: 12px;
+}
+.subject-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 145px 190px auto;
+  gap: 16px;
+  align-items: center;
+  padding-block: 14px;
+  border-top: 1px solid var(--line);
+}
+.subject-info,
+.subject-count,
+.subject-label {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.subject-info a {
+  font-weight: 600;
+  color: var(--ink);
+}
+.subject-info a:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+.subject-list small,
+.subject-count,
+#total {
+  color: var(--muted);
+}
+.subject-count {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.subject-alerts {
+  color: var(--high);
+  font-weight: 600;
+}
+.subject-label select {
+  min-height: 40px;
+  padding-block: 6px;
+  font-weight: 600;
+  border-radius: 12px;
+}
+.subject-label .safe {
+  color: var(--low);
+  background-color: var(--low-bg);
+}
+.subject-label .dangerous {
+  color: var(--high);
+  background-color: var(--high-bg);
+}
+.subject-list footer {
+  justify-content: end;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 1050px) {
+  .subject-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+  }
+  .subject-count {
+    text-align: end;
+  }
+  .subject-label {
+    max-width: 200px;
+  }
+}
+@media (max-width: 520px) {
+  .subjects .page-header {
+    flex-wrap: wrap;
+  }
+  .subject-tools select,
+  .subject-label {
+    width: 100%;
+    max-width: none;
+  }
+  .subject-row .secondary-button,
+  .subject-label {
+    grid-column: 1 / -1;
+  }
+}

@@ -1,4 +1,5 @@
 """Đọc permalink trong tab phụ khi thẻ nguồn vẫn bị rút gọn hoặc thiếu người đăng."""
+
 from fb_scraper.common.content import fuller_text, is_collapsed_text
 from fb_scraper.common.logs import get_logger
 from fb_scraper.common.page_actions import expand_see_more, human_pause, open_page
@@ -11,8 +12,8 @@ async def complete_post(page, post):
     url = canonical_post_url(post.get("url", ""))
     if not url:
         return post
-    from fb_scraper.posts.reader import EXTRACT_JS
     from fb_scraper.posts.parser import parse_article
+    from fb_scraper.posts.reader import EXTRACT_JS
 
     detail = None
     try:
@@ -26,14 +27,21 @@ async def complete_post(page, post):
             candidate = parse_article(raw, post["source"])
             if candidate and candidate["post_id"] == post["post_id"]:
                 post["text"] = fuller_text(post.get("text"), candidate.get("text"))
+                if candidate.get("author_url"):
+                    post["author_url"] = candidate["author_url"]
                 if candidate.get("author"):
                     post["author"] = candidate["author"]
                 break
         if is_collapsed_text(post.get("text")):
-            print(f"  Chưa mở hết nội dung bài {post['post_id']} trên giao diện Facebook.", flush=True)
+            print(
+                f"  Chưa mở hết nội dung bài {post['post_id']} trên giao diện Facebook.", flush=True
+            )
     except Exception as error:
         log.warning("Không đọc được permalink %s", url, exc_info=True)
-        print(f"  Chưa đọc được nội dung đầy đủ ({type(error).__name__}); giữ phần đã đọc.", flush=True)
+        print(
+            f"  Chưa đọc được nội dung đầy đủ ({type(error).__name__}); giữ phần đã đọc.",
+            flush=True,
+        )
     finally:
         if detail is not None:
             await detail.close()

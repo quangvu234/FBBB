@@ -1,11 +1,17 @@
 """JavaScript đọc từng bình luận và quan hệ trả lời, không lấy lẫn DOM con."""
+
 import json
-from fb_scraper.common.content import COMMENT_LABEL_JS, REPLY_LABEL_JS
-from fb_scraper.common.content import COMMENT_AUTHOR_SOURCE, REPLY_PARENT_SOURCE
+
+from fb_scraper.common.content import (
+    COMMENT_AUTHOR_SOURCE,
+    COMMENT_LABEL_JS,
+    REPLY_LABEL_JS,
+    REPLY_PARENT_SOURCE,
+)
 from fb_scraper.common.urls import POST_URL_JS
 
-
-EXTRACT_COMMENTS_JS = r"""() => {
+EXTRACT_COMMENTS_JS = (
+    r"""() => {
   const labelPattern = __COMMENT_LABEL__;
   const authorPattern = new RegExp(__AUTHOR_PATTERN__, 'i');
   const postLink = __POST_URL_PREDICATE__;
@@ -76,7 +82,9 @@ EXTRACT_COMMENTS_JS = r"""() => {
         if (/^\/groups\/[^/]+\/user\/[^/]+\/?$/.test(path)) return url.origin + path;
         if (path === '/profile.php' && url.searchParams.get('id')) return url.origin + path + '?id=' + url.searchParams.get('id');
         if (/^\/(?:people|pages)\/[^/]+\/\d+\/?$/.test(path)) return url.origin + path;
-        if (/^\/[\w.\-]+\/?$/.test(path) && !/^\/(?:photo|photos|watch|reel|reels|stories|groups|search|share|login|permalink.php|story.php)\/?$/i.test(path)) return url.origin + path;
+        if (/^\/[\w.\-]+\/?$/.test(path)
+        && !/^\/(?:photo|photos|watch|reel|reels|stories|groups|search|share|login|permalink.php|story.php)\/?$/i.test(path))
+      return url.origin + path;
       } catch { /* Không suy ra tác giả từ link ngoài Facebook. */ }
       return null;
     };
@@ -142,6 +150,12 @@ EXTRACT_COMMENTS_JS = r"""() => {
     delete row.has_dom_parent;
   });
   return rows;
-}""".replace("__COMMENT_LABEL__", COMMENT_LABEL_JS).replace("__REPLY_LABEL__", REPLY_LABEL_JS).replace(
-    "__AUTHOR_PATTERN__", json.dumps(COMMENT_AUTHOR_SOURCE),
-).replace("__PARENT_PATTERN__", json.dumps(REPLY_PARENT_SOURCE)).replace("__POST_URL_PREDICATE__", POST_URL_JS)
+}""".replace("__COMMENT_LABEL__", COMMENT_LABEL_JS)
+    .replace("__REPLY_LABEL__", REPLY_LABEL_JS)
+    .replace(
+        "__AUTHOR_PATTERN__",
+        json.dumps(COMMENT_AUTHOR_SOURCE),
+    )
+    .replace("__PARENT_PATTERN__", json.dumps(REPLY_PARENT_SOURCE))
+    .replace("__POST_URL_PREDICATE__", POST_URL_JS)
+)

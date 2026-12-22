@@ -1,18 +1,23 @@
 """Làm sạch dữ liệu bài viết trong bộ nhớ; không mở Chrome hay ghi file."""
+
 import re
 from urllib.parse import parse_qs, urlparse
 
+from fb_scraper.common.models import Post
 from fb_scraper.common.numbers import parse_count
 from fb_scraper.common.times import parse_post_time
 from fb_scraper.common.urls import canonical_post_url, make_post_id
-from fb_scraper.common.models import Post
 
 # Ký tự ẩn Facebook chèn vào chữ bị xáo trộn (chống đọc tự động).
 HIDDEN_CHAR = "\u034f"
 # Ví dụ aria-label: "Thích: 14 người", "Yêu thích: 1 người", "Like: 3 people".
-REACTION_LABEL_RE = re.compile(r"^[^:,]{1,20}:\s*(\d[\d.,]*\s*(?:[KkMmNn]|Tr)?)\s*(?:người|people|person)$", re.I)
+REACTION_LABEL_RE = re.compile(
+    r"^[^:,]{1,20}:\s*(\d[\d.,]*\s*(?:[KkMmNn]|Tr)?)\s*(?:người|people|person)$", re.I
+)
 # Ví dụ aria-label: "Hành động đối với bài viết này của Việt Anh".
-AUTHOR_LABEL_RE = re.compile(r"^(?:Hành động đối với bài viết này của|Actions for this post by)\s+(.+)$", re.I)
+AUTHOR_LABEL_RE = re.compile(
+    r"^(?:Hành động đối với bài viết này của|Actions for this post by)\s+(.+)$", re.I
+)
 
 
 # Chọn liên kết bài viết phù hợp nhất trong danh sách; trả về None nếu không có permalink.
@@ -94,15 +99,21 @@ def find_posted_time(card_text: str, post_text: str):
 
 INVISIBLE_RE = re.compile("[\u034f\u200b-\u200f\u2060\ufeff\u00ad]")
 # Quảng cáo: nhãn "Được tài trợ"/"Sponsored" hoặc link đích có tham số chiến dịch trả phí của Meta.
-SPONSORED_LABEL_RE = re.compile(r"^\s*(?:Được tài trợ|Sponsored|Quảng cáo|Paid partnership|Hợp tác có trả phí)\s*$", re.I)
-AD_LINK_RE = re.compile(r"[?&](?:utm_medium=paid|utm_source=fb_ads?)(?:&|$)|_aem_|/ads/about|[?&]ad_id=", re.I)
+SPONSORED_LABEL_RE = re.compile(
+    r"^\s*(?:Được tài trợ|Sponsored|Quảng cáo|Paid partnership|Hợp tác có trả phí)\s*$", re.I
+)
+AD_LINK_RE = re.compile(
+    r"[?&](?:utm_medium=paid|utm_source=fb_ads?)(?:&|$)|_aem_|/ads/about|[?&]ad_id=", re.I
+)
 
 
 def is_sponsored(raw):
     """Đánh dấu bài quảng cáo và vẫn lưu nguyên văn để giữ ngữ cảnh nguồn."""
     if any(SPONSORED_LABEL_RE.match(label or "") for label in raw.get("labels", [])):
         return True
-    if any(SPONSORED_LABEL_RE.match(line) for line in (raw.get("stats_text") or "").splitlines()[:8]):
+    if any(
+        SPONSORED_LABEL_RE.match(line) for line in (raw.get("stats_text") or "").splitlines()[:8]
+    ):
         return True
     return any(AD_LINK_RE.search(link.get("href", "")) for link in raw.get("links", []))
 
@@ -175,7 +186,7 @@ def parse_article(raw: dict, source: str):
     """Đổi dữ liệu DOM thành bài viết; chưa mở tab, tải ảnh hay ghi database."""
     # Bỏ ký tự ẩn Facebook chèn để chống đọc tự động trước khi kiểm tra độ dài.
     text = INVISIBLE_RE.sub("", raw["text"]).strip()
-    if len(text) < 20 and not (raw.get('videos') or raw.get('video_count')):
+    if len(text) < 20 and not (raw.get("videos") or raw.get("video_count")):
         return None
 
     post_link = find_post_link(raw["links"])
@@ -218,7 +229,9 @@ def parse_article(raw: dict, source: str):
         if image_url not in seen_image_urls:
             seen_image_urls.add(image_url)
             image_urls.append(image_url)
-            image_meta.append({"src": image_url, "w": image["w"], "h": image["h"], "page": image.get("page", "")})
+            image_meta.append(
+                {"src": image_url, "w": image["w"], "h": image["h"], "page": image.get("page", "")}
+            )
 
     external_urls = set()
     for link in raw["links"]:
@@ -251,15 +264,22 @@ def parse_article(raw: dict, source: str):
     original_url = canonical_post_url(raw.get("original_post_url", ""))
     if original_url and original_url != post_url:
         record.update(is_shared=True, original_post_key=make_post_id(original_url, ""))
-    record["media"] = [{"media_type": "video", "media_url": url, "position": index}
-                       for index, url in enumerate(raw.get("videos", [])) if url.startswith(("http://", "https://"))]
-    if not record['media'] and raw.get('video_count') and post_url:
-        record['media']=[{'media_type':'video','media_url':post_url,'position':0}]
-    for media in record['media']:
-        media['metadata']={'video_page_url':post_url,'public_post':bool(raw.get('public_post'))}
+    record["media"] = [
+        {"media_type": "video", "media_url": url, "position": index}
+        for index, url in enumerate(raw.get("videos", []))
+        if url.startswith(("http://", "https://"))
+    ]
+    if not record["media"] and raw.get("video_count") and post_url:
+        record["media"] = [{"media_type": "video", "media_url": post_url, "position": 0}]
+    for media in record["media"]:
+        media["metadata"] = {
+            "video_page_url": post_url,
+            "public_post": bool(raw.get("public_post")),
+        }
     validated_post = Post.model_validate(record).model_dump(exclude_unset=True)
     # Chỉ dùng trong lượt thu thập (kích thước, link trang ảnh) để chọn ảnh lớn cho OCR; không lưu DB.
     validated_post["image_meta"] = image_meta
     from copy import deepcopy
-    validated_post['_raw_observation'] = deepcopy(raw)
+
+    validated_post["_raw_observation"] = deepcopy(raw)
     return validated_post

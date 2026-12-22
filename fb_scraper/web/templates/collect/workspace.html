@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>{{title}} · Thu thập · FBCollector</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('fbc-theme') || 'light';
+      } catch {}
+    </script>
+    <link rel="stylesheet" href="/material.css" />
+    <link rel="stylesheet" href="/components.css" />
+    <link rel="stylesheet" href="/workspaces.css" />
+    <link rel="stylesheet" href="/ai.css" />
+    <script type="module" src="/collect.js"></script>
+  </head>
+  <body data-collection-page="{{page_key}}" data-module="collect">
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main>
+      <header class="page-header">
+        <div>
+          <h1 id="page-title">{{title}}</h1>
+        </div>
+        {{actions}}
+      </header>
+      {{navigation}}
+      <div id="connection-error" class="alert" role="alert" hidden>
+        Không kết nối được máy chủ. Hãy tải lại khi máy chủ sẵn sàng.
+      </div>
+      {{content}}
+    </main>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

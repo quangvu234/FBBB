@@ -1,19 +1,34 @@
 """Đọc và tải thêm bình luận (kèm reply) trong tab riêng."""
+
 import re
 from itertools import count
 
 from playwright.async_api import BrowserContext, Page
 
-from fb_scraper.common.comments import comment_key, merge_comment_records, normalize_comments
-from fb_scraper.common.content import comment_author, is_collapsed_text
+from fb_scraper.common.comments import (
+    comment_key,
+    merge_comment_records,
+    normalize_comments,
+)
+from fb_scraper.common.content import (
+    COMMENT_LABEL_RE,
+    REPLY_LABEL_RE,
+    comment_author,
+    is_collapsed_text,
+)
 from fb_scraper.common.logs import get_logger
 from fb_scraper.common.page_actions import expand_see_more, human_pause, open_page
 from fb_scraper.common.urls import canonical_post_url, is_login_url
+from fb_scraper.posts.comment_controls import (
+    SCROLL_COMMENTS_JS,
+    page_status,
+    select_all_comments,
+    wait_for_comments,
+    wait_for_more,
+)
 from fb_scraper.posts.comment_reader import EXTRACT_COMMENTS_JS
-from fb_scraper.common.content import COMMENT_LABEL_RE, REPLY_LABEL_RE
 from fb_scraper.posts.parser import parse_relative_time
 from fb_scraper.posts.quality import CommentBatch
-from fb_scraper.posts.comment_controls import SCROLL_COMMENTS_JS, page_status, select_all_comments, wait_for_comments, wait_for_more
 
 log = get_logger(__name__)
 
@@ -27,11 +42,13 @@ SEPARATOR_LINES = {"·", "•", "…", "..."}
 
 COMMENT_MORE_RE = re.compile(
     r"^\s*(?:Xem (?:thêm |các )?(?:\d+[.,]?\d*\s*)?bình luận(?: (?:khác|nữa|trước))?|Hiển thị thêm bình luận|"
-    r"(?:View|See|Load) (?:(?:more|previous) |\d+(?: more)? )comments)[\s﻿]*$", re.I
+    r"(?:View|See|Load) (?:(?:more|previous) |\d+(?: more)? )comments)[\s﻿]*$",
+    re.I,
 )
 REPLY_MORE_RE = re.compile(
     r"^\s*(?:Xem (?:thêm |tất cả )?(?:\d+ )?(?:câu trả lời|phản hồi)|"
-    r"(?:View|See|Load) (?:(?:all|more|previous) )?(?:\d+ )?(?:more )?repl(?:y|ies))\s*$", re.I
+    r"(?:View|See|Load) (?:(?:all|more|previous) )?(?:\d+ )?(?:more )?repl(?:y|ies))\s*$",
+    re.I,
 )
 # Nút "Xem N phản hồi/câu trả lời" của Facebook có kích thước 0×0 nên Playwright coi là
 # không hiển thị và từ chối bấm. click() gọi trong trang vẫn kích hoạt trình xử lý của React.
@@ -50,7 +67,9 @@ CLICK_BUTTONS_JS = r"""([pattern, limit]) => {
 
 def clean_comment_text(text):
     """Bỏ dòng chỉ có dấu phân cách (bình luận chỉ có ảnh/sticker từng bị lưu thành '·')."""
-    lines = [line for line in (text or "").strip().splitlines() if line.strip() not in SEPARATOR_LINES]
+    lines = [
+        line for line in (text or "").strip().splitlines() if line.strip() not in SEPARATOR_LINES
+    ]
     return "\n".join(lines).strip()
 
 
@@ -116,7 +135,11 @@ def select_threads(comments, n):
                 selected.append(comment)
             continue
         thread = thread_of(comment)
-        if thread is None and not comment.get("parent_comment_id") and not comment.get("root_comment_id"):
+        if (
+            thread is None
+            and not comment.get("parent_comment_id")
+            and not comment.get("root_comment_id")
+        ):
             selected.append(comment)
         elif thread in root_ids and per_root.get(thread, 0) < REPLIES_PER_ROOT:
             per_root[thread] = per_root.get(thread, 0) + 1
@@ -199,15 +222,28 @@ async def scrape_top_comments(context: BrowserContext, url: str, n: int | None):
             merge_comments(collected_comments, raw_comments)
             current = list(collected_comments.values())
             roots = root_count(current)
-            incomplete = any(is_collapsed_text(comment["text"]) for comment in select_threads(current, n))
+            incomplete = any(
+                is_collapsed_text(comment["text"]) for comment in select_threads(current, n)
+            )
             incomplete_turns = incomplete_turns + 1 if incomplete else 0
             if incomplete:
-                print("  Một số bình luận chưa mở hết nội dung; sẽ thử mở lại ở lượt đọc tiếp theo.", flush=True)
+                print(
+                    "  Một số bình luận chưa mở hết nội dung; sẽ thử mở lại ở lượt đọc tiếp theo.",
+                    flush=True,
+                )
 
-            progress = f"{roots} bình luận gốc (tất cả)" if n is None else f"{min(roots, n)}/{n} bình luận gốc"
-            print(f"  Bình luận đã đọc: {progress}, "
-                  f"{len(current) - roots} phản hồi", flush=True)
-            if n is not None and roots >= n and not opened and (not incomplete or incomplete_turns >= 3):
+            progress = (
+                f"{roots} bình luận gốc (tất cả)"
+                if n is None
+                else f"{min(roots, n)}/{n} bình luận gốc"
+            )
+            print(f"  Bình luận đã đọc: {progress}, {len(current) - roots} phản hồi", flush=True)
+            if (
+                n is not None
+                and roots >= n
+                and not opened
+                and (not incomplete or incomplete_turns >= 3)
+            ):
                 break
 
             # Bấm mở reply nhưng không có bản ghi mới (nút không biến mất) vẫn tính là lượt rỗng.
@@ -230,21 +266,32 @@ async def scrape_top_comments(context: BrowserContext, url: str, n: int | None):
 
         roots = root_count(collected_comments.values())
         if not collected_comments:
-            print("  Chưa đọc được bình luận trên trang bài viết; kiểm tra quyền xem hoặc phần bình luận trên Chrome.")
+            print(
+                "  Chưa đọc được bình luận trên trang bài viết; kiểm tra quyền xem hoặc phần bình luận trên Chrome."
+            )
             if scan_status is None:
                 scan_reason = await page_status(page) or "no_visible_comments"
                 scan_status = "complete" if scan_reason == "no_comments" else "partial"
         elif n is None or roots < n:
-            progress = f"{roots} bình luận gốc và {len(collected_comments) - roots} phản hồi" if n is None else f"{roots}/{n} bình luận gốc"
+            progress = (
+                f"{roots} bình luận gốc và {len(collected_comments) - roots} phản hồi"
+                if n is None
+                else f"{roots}/{n} bình luận gốc"
+            )
             print(f"  Đã lấy {progress}; giao diện chưa tải thêm bình luận.")
             scan_reason = scan_reason or "no_more_visible_comments"
 
     except Exception as error:
         scan_status, scan_reason = "error", str(error)[:500]
         log.warning("Lỗi đọc bình luận tại %s", post_url, exc_info=True)
-        print(f"  Lỗi đọc bình luận ({type(error).__name__}); giữ {len(collected_comments)} bình luận đã đọc.")
+        print(
+            f"  Lỗi đọc bình luận ({type(error).__name__}); giữ {len(collected_comments)} bình luận đã đọc."
+        )
     finally:
         await page.close()
 
-    return CommentBatch(select_threads(normalize_comments(list(collected_comments.values())), n),
-                        status=scan_status, reason=scan_reason)
+    return CommentBatch(
+        select_threads(normalize_comments(list(collected_comments.values())), n),
+        status=scan_status,
+        reason=scan_reason,
+    )

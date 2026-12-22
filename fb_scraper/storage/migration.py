@@ -1,4 +1,5 @@
 """Chuyển schema cũ lên phiên bản hiện tại trong transaction; giữ bản sao SQLite trước khi đổi."""
+
 import json
 import sqlite3
 from contextlib import closing
@@ -7,7 +8,13 @@ from uuid import uuid4
 from fb_scraper.storage.migration_v5 import upgrade_v5
 from fb_scraper.storage.migration_v7 import upgrade_v7
 from fb_scraper.storage.migration_v15 import retire_tables
-from fb_scraper.storage.schema import SCHEMA_VERSION, as_dict, columns, create_tables, execute_schema
+from fb_scraper.storage.schema import (
+    SCHEMA_VERSION,
+    as_dict,
+    columns,
+    create_tables,
+    execute_schema,
+)
 
 
 def read_rows(db, table):
@@ -39,9 +46,16 @@ def hydrate_parent_keys(db):
             if ancestor is None or ancestor["post_id"] != row["post_id"]:
                 raise ValueError("Bình luận cha không thuộc cùng bài viết.")
             current = ancestor
-        db.execute("UPDATE comments SET parent_comment_key=coalesce(parent_comment_key,?), "
-                   "root_comment_key=coalesce(root_comment_key,?), is_reply=coalesce(is_reply,?) WHERE id=?",
-                   (parent["comment_key"] if parent else None, current["comment_key"], int(parent is not None), row["id"]))
+        db.execute(
+            "UPDATE comments SET parent_comment_key=coalesce(parent_comment_key,?), "
+            "root_comment_key=coalesce(root_comment_key,?), is_reply=coalesce(is_reply,?) WHERE id=?",
+            (
+                parent["comment_key"] if parent else None,
+                current["comment_key"],
+                int(parent is not None),
+                row["id"],
+            ),
+        )
 
 
 def upgrade_v4(db, data_path):
@@ -56,29 +70,69 @@ def upgrade_v4(db, data_path):
         if history is None:
             continue
         for result in history:
-            if result.get("keyword") and result.get("entity_type") in {"profile", "group"} and result.get("found_at"):
+            if (
+                result.get("keyword")
+                and result.get("entity_type") in {"profile", "group"}
+                and result.get("found_at")
+            ):
                 insert_search_hit(db, source["id"], result)
-        db.execute("UPDATE sources SET metadata=? WHERE id=?", (json.dumps(metadata, ensure_ascii=False), source["id"]))
+        db.execute(
+            "UPDATE sources SET metadata=? WHERE id=?",
+            (json.dumps(metadata, ensure_ascii=False), source["id"]),
+        )
 
-    for media_id, path in db.execute("SELECT id, file_path FROM media WHERE file_path IS NOT NULL").fetchall():
+    for media_id, path in db.execute(
+        "SELECT id, file_path FROM media WHERE file_path IS NOT NULL"
+    ).fetchall():
         relative = stored_path(path, data_path)
         if relative != path:
             db.execute("UPDATE media SET file_path=? WHERE id=?", (relative, media_id))
 
     # Bài đã có trước v4 nhận một phiên bản gốc để lần sửa nội dung sau còn có mốc so sánh.
-    rows = db.execute("SELECT id, content, author, reaction_count, comment_count, share_count, "
-                      "coalesce(last_seen_at, collected_at) FROM posts p WHERE NOT EXISTS "
-                      "(SELECT 1 FROM post_versions v WHERE v.post_id=p.id)").fetchall()
+    rows = db.execute(
+        "SELECT id, content, author, reaction_count, comment_count, share_count, "
+        "coalesce(last_seen_at, collected_at) FROM posts p WHERE NOT EXISTS "
+        "(SELECT 1 FROM post_versions v WHERE v.post_id=p.id)"
+    ).fetchall()
     for post_id, content, author, reactions, comments, shares, seen_at in rows:
-        db.execute("INSERT INTO post_versions(post_id,content,content_sha256,author,reaction_count,comment_count,"
-                   "share_count,seen_at) VALUES(?,?,?,?,?,?,?,?)",
-                   (post_id, content, content_hash(content), author, reactions, comments, shares,
-                    seen_at or "1970-01-01T00:00:00+00:00"))
+        db.execute(
+            "INSERT INTO post_versions(post_id,content,content_sha256,author,reaction_count,comment_count,"
+            "share_count,seen_at) VALUES(?,?,?,?,?,?,?,?)",
+            (
+                post_id,
+                content,
+                content_hash(content),
+                author,
+                reactions,
+                comments,
+                shares,
+                seen_at or "1970-01-01T00:00:00+00:00",
+            ),
+        )
+
+
+def _finish_upgrade(db):
+    """Chạy trong giao dịch nâng cấp, sau khi đã áp dụng đủ schema đến v17."""
+    from fb_scraper.storage.migration_v18 import rename_assessments
+
+    rename_assessments(db)
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS verified_subjects (
+            url TEXT PRIMARY KEY NOT NULL,
+            name TEXT NOT NULL,
+            status TEXT NOT NULL CHECK(status IN ('safe','dangerous')),
+            updated_at TEXT NOT NULL
+        )
+    """)
+    if db.execute("PRAGMA foreign_key_check").fetchone():
+        raise RuntimeError("Khóa ngoại không hợp lệ sau khi nâng cấp. Đã hủy thay đổi.")
+    db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
+    db.commit()
 
 
 def upgrade(db, database_path, data_path):
-    from fb_scraper.storage.source_store import write_source, write_search_result
     from fb_scraper.storage.post_store import write_post
+    from fb_scraper.storage.source_store import write_search_result, write_source
 
     names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     version = db.execute("PRAGMA user_version").fetchone()[0]
@@ -94,11 +148,19 @@ def upgrade(db, database_path, data_path):
     # Từ v3 nhật ký cũ đã được nhập; nhập lại khi lên v4 sẽ tạo bản ghi trùng.
     if version < 3 and "search_results" not in names and legacy_history.exists():
         try:
-            history = [json.loads(line) for line in legacy_history.read_text(encoding="utf-8-sig").splitlines() if line.strip()]
+            history = [
+                json.loads(line)
+                for line in legacy_history.read_text(encoding="utf-8-sig").splitlines()
+                if line.strip()
+            ]
         except (ValueError, OSError):
-            raise RuntimeError("Không nhập được search_results.jsonl cũ; giữ nguyên file để kiểm tra.") from None
+            raise RuntimeError(
+                "Không nhập được search_results.jsonl cũ; giữ nguyên file để kiểm tra."
+            ) from None
     if names - {"sqlite_sequence"}:
-        backup = database_path.with_name(f"{database_path.stem}.before-v{SCHEMA_VERSION}-{uuid4().hex[:8]}.db")
+        backup = database_path.with_name(
+            f"{database_path.stem}.before-v{SCHEMA_VERSION}-{uuid4().hex[:8]}.db"
+        )
         with closing(sqlite3.connect(backup)) as target:
             db.backup(target)
         print(f"Đã sao lưu database trước khi chuyển schema: {backup}", flush=True)
@@ -108,18 +170,26 @@ def upgrade(db, database_path, data_path):
     db.execute("PRAGMA foreign_keys=OFF")
     try:
         db.execute("BEGIN IMMEDIATE")
-        if version in (13, 14, 15) and not legacy:
+        # Tiến trình khác có thể vừa nâng cấp trong lúc chờ lấy khóa ghi.
+        locked_version = db.execute("PRAGMA user_version").fetchone()[0]
+        if locked_version == SCHEMA_VERSION:
+            db.rollback()
+            return
+        if locked_version != version:
+            raise RuntimeError("Phiên bản dữ liệu đã thay đổi. Hãy mở lại ứng dụng.")
+        if 13 <= version <= 18 and not legacy:
             # Replaying historical backfills fires comment revision triggers even
-            # for unchanged content. This upgrade only widens the review CHECK.
+            # for unchanged content. Apply only the missing schema changes.
             if version == 13:
                 from fb_scraper.storage.migration_v14 import extend_reviews
+
                 extend_reviews(db)
-            retire_tables(db)
-            execute_schema(db, 'schema_media_ai.sql')
-            if db.execute('PRAGMA foreign_key_check').fetchall():
-                raise RuntimeError('Migration tạo khóa ngoại không hợp lệ; đã rollback.')
-            db.execute(f'PRAGMA user_version={SCHEMA_VERSION}')
-            db.commit()
+            if version < 16:
+                retire_tables(db)
+                execute_schema(db, "schema_media_ai.sql")
+            if version < 17:
+                execute_schema(db, "schema_schedules.sql")
+            _finish_upgrade(db)
             return
         old_tables = []
         if legacy:
@@ -147,9 +217,15 @@ def upgrade(db, database_path, data_path):
                 for field in ("links", "images", "image_files", "ocr", "top_comments"):
                     record[field] = record.get(field) or []
                 identity = write_post(db, record)
-                db.execute("UPDATE posts SET last_seen_at=? WHERE id=?", (record.get("collected_at"), identity))
+                db.execute(
+                    "UPDATE posts SET last_seen_at=? WHERE id=?",
+                    (record.get("collected_at"), identity),
+                )
                 if record.get("collected_at"):
-                    db.execute("UPDATE post_versions SET seen_at=? WHERE post_id=?", (record["collected_at"], identity))
+                    db.execute(
+                        "UPDATE post_versions SET seen_at=? WHERE post_id=?",
+                        (record["collected_at"], identity),
+                    )
             if "search_results" in old_tables:
                 history = read_rows(db, "legacy_search_results")
         for result in history:
@@ -158,21 +234,25 @@ def upgrade(db, database_path, data_path):
             # Chuyển schema không phải là một lần truy cập Facebook mới.
             for source in read_rows(db, "sources"):
                 metadata = json.loads(source["metadata"])
-                seen = db.execute("SELECT MAX(last_seen_at) FROM posts WHERE source_id=?", (source["id"],)).fetchone()[0]
-                found = db.execute("SELECT MAX(found_at) FROM search_hits WHERE source_id=?", (source["id"],)).fetchone()[0]
+                seen = db.execute(
+                    "SELECT MAX(last_seen_at) FROM posts WHERE source_id=?", (source["id"],)
+                ).fetchone()[0]
+                found = db.execute(
+                    "SELECT MAX(found_at) FROM search_hits WHERE source_id=?", (source["id"],)
+                ).fetchone()[0]
                 times = [seen, found, metadata.get("entity", {}).get("collected_at")]
                 valid = [value for value in times if value]
-                db.execute("UPDATE sources SET last_checked_at=? WHERE id=?", (max(valid) if valid else None, source["id"]))
+                db.execute(
+                    "UPDATE sources SET last_checked_at=? WHERE id=?",
+                    (max(valid) if valid else None, source["id"]),
+                )
         for table in old_tables:
             db.execute(f'DROP TABLE "legacy_{table}"')
         upgrade_v4(db, data_path)
         upgrade_v5(db)
         upgrade_v7(db)
         retire_tables(db)
-        if db.execute("PRAGMA foreign_key_check").fetchall():
-            raise RuntimeError("Migration tạo khóa ngoại không hợp lệ; đã rollback.")
-        db.execute(f"PRAGMA user_version={SCHEMA_VERSION}")
-        db.commit()
+        _finish_upgrade(db)
     except BaseException:
         db.rollback()
         raise

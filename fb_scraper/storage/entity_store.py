@@ -1,4 +1,5 @@
 """Thực thể trích xuất có chỉ mục; JSON features vẫn được giữ để đọc lại các đánh giá cũ."""
+
 import re
 from urllib.parse import urlparse, urlunparse
 
@@ -7,7 +8,9 @@ from fb_scraper.storage.schema import as_dict
 
 EXTRACTOR_VERSION = "1"
 PHONE = re.compile(r"(?<!\d)(?:\+?84|0)(?:[\s.\-]?\d){8,10}(?!\d)")
-BANK = re.compile(r"\b(?:stk|so tai khoan|tai khoan ngan hang|bank account)\s*[:#-]?\s*((?:\d[ .-]?){8,20})\b")
+BANK = re.compile(
+    r"\b(?:stk|so tai khoan|tai khoan ngan hang|bank account)\s*[:#-]?\s*((?:\d[ .-]?){8,20})\b"
+)
 HANDLE = re.compile(r"\b(zalo|telegram)\s*[:@-]\s*(@?[a-z0-9_+.-]{3,60})", re.I)
 
 
@@ -15,18 +18,29 @@ def normalized_url(value):
     parsed = urlparse(value if "://" in value else "https://" + value)
     if parsed.scheme not in {"http", "https"} or not parsed.hostname:
         return None
-    return urlunparse((parsed.scheme.lower(), parsed.netloc.lower(), parsed.path or "/", "", parsed.query, ""))
+    return urlunparse(
+        (parsed.scheme.lower(), parsed.netloc.lower(), parsed.path or "/", "", parsed.query, "")
+    )
 
 
 def extract_entities(text, *, urls=(), evidence_source="post"):
-    phones = {re.sub(r"\D", "", value).removeprefix("84") for value in PHONE.findall(fold(text or ""))}
+    phones = {
+        re.sub(r"\D", "", value).removeprefix("84") for value in PHONE.findall(fold(text or ""))
+    }
     links = {value.rstrip(".,;)!") for value in URL_RE.findall(text or "")}
     found = {}
 
     def add(kind, normalized, raw):
         if normalized:
-            found.setdefault((kind, normalized), {"entity_type": kind, "value_norm": normalized,
-                             "value_raw": raw, "evidence_source": evidence_source})
+            found.setdefault(
+                (kind, normalized),
+                {
+                    "entity_type": kind,
+                    "value_norm": normalized,
+                    "value_raw": raw,
+                    "evidence_source": evidence_source,
+                },
+            )
 
     for value in phones:
         add("phone", value if value.startswith("0") else "0" + value, value)
@@ -51,10 +65,19 @@ def extract_entities(text, *, urls=(), evidence_source="post"):
 
 def _write(db, items, *, post_id=None, comment_id=None):
     for item in items:
-        db.execute("INSERT OR IGNORE INTO entities(post_id,comment_id,entity_type,value_norm,value_raw,"
-                   "evidence_source,extractor_version) VALUES(?,?,?,?,?,?,?)",
-                   (post_id, comment_id, item["entity_type"], item["value_norm"], item["value_raw"],
-                    item["evidence_source"], EXTRACTOR_VERSION))
+        db.execute(
+            "INSERT OR IGNORE INTO entities(post_id,comment_id,entity_type,value_norm,value_raw,"
+            "evidence_source,extractor_version) VALUES(?,?,?,?,?,?,?)",
+            (
+                post_id,
+                comment_id,
+                item["entity_type"],
+                item["value_norm"],
+                item["value_raw"],
+                item["evidence_source"],
+                EXTRACTOR_VERSION,
+            ),
+        )
 
 
 def refresh_entities(db, post_id):
@@ -62,14 +85,23 @@ def refresh_entities(db, post_id):
     if not row:
         return
     import json
-    db.execute("DELETE FROM entities WHERE post_id=? OR comment_id IN (SELECT id FROM comments WHERE post_id=?)",
-               (post_id, post_id))
+
+    db.execute(
+        "DELETE FROM entities WHERE post_id=? OR comment_id IN (SELECT id FROM comments WHERE post_id=?)",
+        (post_id, post_id),
+    )
     _write(db, extract_entities(row[0], urls=json.loads(row[1]).get("links", [])), post_id=post_id)
-    for (ocr,) in db.execute("SELECT ocr_text FROM media WHERE post_id=? AND ocr_text IS NOT NULL", (post_id,)):
+    for (ocr,) in db.execute(
+        "SELECT ocr_text FROM media WHERE post_id=? AND ocr_text IS NOT NULL", (post_id,)
+    ):
         _write(db, extract_entities(ocr, evidence_source="ocr"), post_id=post_id)
-    for comment_id, content in db.execute("SELECT id,content FROM comments WHERE post_id=?", (post_id,)):
+    for comment_id, content in db.execute(
+        "SELECT id,content FROM comments WHERE post_id=?", (post_id,)
+    ):
         _write(db, extract_entities(content, evidence_source="comment"), comment_id=comment_id)
-        for (ocr,) in db.execute("SELECT ocr_text FROM media WHERE comment_id=? AND ocr_text IS NOT NULL", (comment_id,)):
+        for (ocr,) in db.execute(
+            "SELECT ocr_text FROM media WHERE comment_id=? AND ocr_text IS NOT NULL", (comment_id,)
+        ):
             _write(db, extract_entities(ocr, evidence_source="ocr"), comment_id=comment_id)
 
 
@@ -82,7 +114,9 @@ def list_entities(db, kind=None, value=None, limit=200):
         clauses.append("e.value_norm=?")
         params.append(value)
     where = " WHERE " + " AND ".join(clauses) if clauses else ""
-    cursor = db.execute("SELECT e.*,coalesce(e.post_id,c.post_id) AS owner_post_id FROM entities e "
-                        "LEFT JOIN comments c ON c.id=e.comment_id" + where + " ORDER BY e.id LIMIT ?",
-                        (*params, max(1, min(int(limit), 10000))))
+    cursor = db.execute(
+        "SELECT e.*,coalesce(e.post_id,c.post_id) AS owner_post_id FROM entities e "
+        "LEFT JOIN comments c ON c.id=e.comment_id" + where + " ORDER BY e.id LIMIT ?",
+        (*params, max(1, min(int(limit), 10000))),
+    )
     return [as_dict(cursor, row) for row in cursor]

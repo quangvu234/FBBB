@@ -9,30 +9,88 @@ Hỗ trợ:
 Giờ tuyệt đối là giờ địa phương của máy (Facebook hiển thị theo múi giờ trình duyệt).
 `now` cho phép tính lại thời gian tương đối theo thời điểm đã thu thập (collected_at).
 """
-from datetime import datetime, timedelta, timezone
-import re
 
-UNITS = {"phút": "minutes", "phut": "minutes", "m": "minutes", "min": "minutes", "mins": "minutes",
-         "minute": "minutes", "minutes": "minutes",
-         "giờ": "hours", "gio": "hours", "h": "hours", "hr": "hours", "hrs": "hours", "hour": "hours", "hours": "hours",
-         "ngày": "days", "ngay": "days", "d": "days", "day": "days", "days": "days",
-         "tuần": "weeks", "tuan": "weeks", "w": "weeks", "week": "weeks", "weeks": "weeks",
-         "tháng": "months", "thang": "months", "mo": "months", "month": "months", "months": "months",
-         "năm": "years", "nam": "years", "y": "years", "yr": "years", "year": "years", "years": "years"}
-RELATIVE_RE = re.compile(r"^(?:khoảng\s+|about\s+|an?\s+)?(\d+|một|an|a)\s*(" + "|".join(
-    sorted(map(re.escape, UNITS), key=len, reverse=True)) + r")\b(?!\s*\d)(?:\s*(?:trước|ago))?\s*(?:[·•].*)?$", re.I)
+import re
+from datetime import datetime, timedelta, timezone
+
+UNITS = {
+    "phút": "minutes",
+    "phut": "minutes",
+    "m": "minutes",
+    "min": "minutes",
+    "mins": "minutes",
+    "minute": "minutes",
+    "minutes": "minutes",
+    "giờ": "hours",
+    "gio": "hours",
+    "h": "hours",
+    "hr": "hours",
+    "hrs": "hours",
+    "hour": "hours",
+    "hours": "hours",
+    "ngày": "days",
+    "ngay": "days",
+    "d": "days",
+    "day": "days",
+    "days": "days",
+    "tuần": "weeks",
+    "tuan": "weeks",
+    "w": "weeks",
+    "week": "weeks",
+    "weeks": "weeks",
+    "tháng": "months",
+    "thang": "months",
+    "mo": "months",
+    "month": "months",
+    "months": "months",
+    "năm": "years",
+    "nam": "years",
+    "y": "years",
+    "yr": "years",
+    "year": "years",
+    "years": "years",
+}
+RELATIVE_RE = re.compile(
+    r"^(?:khoảng\s+|about\s+|an?\s+)?(\d+|một|an|a)\s*("
+    + "|".join(sorted(map(re.escape, UNITS), key=len, reverse=True))
+    + r")\b(?!\s*\d)(?:\s*(?:trước|ago))?\s*(?:[·•].*)?$",
+    re.I,
+)
 JUST_NOW_RE = re.compile(r"^(?:vừa xong|vừa mới|just now|now)\b", re.I)
 CLOCK = r"(\d{1,2})[:h](\d{2})\s*(AM|PM|SA|CH)?"
 YESTERDAY_RE = re.compile(r"^(?:hôm qua|yesterday)(?:\s+(?:lúc|at)\s+" + CLOCK + r")?", re.I)
-VI_DATE_RE = re.compile(r"(\d{1,2})\s+tháng\s+(\d{1,2})(?:,?\s+(\d{4}))?(?:\s+lúc\s+" + CLOCK + r")?", re.I)
+VI_DATE_RE = re.compile(
+    r"(\d{1,2})\s+tháng\s+(\d{1,2})(?:,?\s+(\d{4}))?(?:\s+lúc\s+" + CLOCK + r")?", re.I
+)
 VI_NUMERIC_RE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})(?:\s+(?:lúc\s+)?" + CLOCK + r")?")
-MONTHS = {name: index for index, names in enumerate(
-    [("january", "jan"), ("february", "feb"), ("march", "mar"), ("april", "apr"), ("may",), ("june", "jun"),
-     ("july", "jul"), ("august", "aug"), ("september", "sep", "sept"), ("october", "oct"),
-     ("november", "nov"), ("december", "dec")], 1) for name in names}
+MONTHS = {
+    name: index
+    for index, names in enumerate(
+        [
+            ("january", "jan"),
+            ("february", "feb"),
+            ("march", "mar"),
+            ("april", "apr"),
+            ("may",),
+            ("june", "jun"),
+            ("july", "jul"),
+            ("august", "aug"),
+            ("september", "sep", "sept"),
+            ("october", "oct"),
+            ("november", "nov"),
+            ("december", "dec"),
+        ],
+        1,
+    )
+    for name in names
+}
 MONTH_NAMES = "|".join(sorted(MONTHS, key=len, reverse=True))
-EN_DATE_RE = re.compile(r"\b(" + MONTH_NAMES + r")\.?\s+(\d{1,2})\b(?:,?\s+(\d{4}))?(?:\s+at\s+" + CLOCK + r")?", re.I)
-EN_DAY_FIRST_RE = re.compile(r"\b(\d{1,2})\s+(" + MONTH_NAMES + r")\.?(?:,?\s+(\d{4}))?(?:\s+at\s+" + CLOCK + r")?", re.I)
+EN_DATE_RE = re.compile(
+    r"\b(" + MONTH_NAMES + r")\.?\s+(\d{1,2})\b(?:,?\s+(\d{4}))?(?:\s+at\s+" + CLOCK + r")?", re.I
+)
+EN_DAY_FIRST_RE = re.compile(
+    r"\b(\d{1,2})\s+(" + MONTH_NAMES + r")\.?(?:,?\s+(\d{4}))?(?:\s+at\s+" + CLOCK + r")?", re.I
+)
 
 
 def _hour(hour, minute, meridiem):
@@ -92,10 +150,19 @@ def parse_post_time(raw, now=None):
     now_local = now.astimezone()
     match = YESTERDAY_RE.match(text)
     if match:
-        hour, minute = _hour(*match.groups()) if match.group(1) else (now_local.hour, now_local.minute)
-        day = (now_local - timedelta(days=1)).replace(hour=hour, minute=minute, second=0, microsecond=0)
+        hour, minute = (
+            _hour(*match.groups()) if match.group(1) else (now_local.hour, now_local.minute)
+        )
+        day = (now_local - timedelta(days=1)).replace(
+            hour=hour, minute=minute, second=0, microsecond=0
+        )
         return day.astimezone(timezone.utc).isoformat()
-    for pattern, order in ((VI_DATE_RE, "dmy"), (VI_NUMERIC_RE, "dmy"), (EN_DATE_RE, "mdy"), (EN_DAY_FIRST_RE, "dmy")):
+    for pattern, order in (
+        (VI_DATE_RE, "dmy"),
+        (VI_NUMERIC_RE, "dmy"),
+        (EN_DATE_RE, "mdy"),
+        (EN_DAY_FIRST_RE, "dmy"),
+    ):
         match = pattern.search(text)
         if not match:
             continue
@@ -103,7 +170,10 @@ def parse_post_time(raw, now=None):
         if order == "mdy":
             month, day = MONTHS[first.lower()], second
         else:
-            day, month = first, MONTHS.get(second.lower(), second) if not second.isdigit() else second
+            day, month = (
+                first,
+                MONTHS.get(second.lower(), second) if not second.isdigit() else second,
+            )
         value = _local(year, month, day, *_hour(hour, minute, meridiem), now_local)
         if value:
             return value.astimezone(timezone.utc).isoformat()

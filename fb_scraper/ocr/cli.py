@@ -1,4 +1,5 @@
 """OCR độc lập và thu bù ảnh trong database; CPU mặc định."""
+
 import argparse
 import importlib.util
 import json
@@ -10,7 +11,11 @@ def run_cli(argv=None):
     parser = argparse.ArgumentParser(description="Đọc chữ tiếng Việt/Anh trong ảnh bằng EasyOCR.")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--image", metavar="PATH", help="đọc một ảnh, không thay đổi database")
-    action.add_argument("--pending", action="store_true", help="OCR ảnh đã tải trong database và cập nhật phiên bản nội dung")
+    action.add_argument(
+        "--pending",
+        action="store_true",
+        help="OCR ảnh đã tải trong database và cập nhật phiên bản nội dung",
+    )
     action.add_argument("--prepare", action="store_true", help="tải và kiểm tra model OCR")
     action.add_argument("--check", action="store_true", help="kiểm tra thư viện, không tải model")
     parser.add_argument("--post", help="chỉ OCR ảnh của post_key này khi dùng --pending")
@@ -20,9 +25,21 @@ def run_cli(argv=None):
     if (args.post or args.force) and not args.pending:
         parser.error("--post và --force chỉ dùng cùng --pending.")
     if args.check:
-        modules = {name: importlib.util.find_spec(name) is not None for name in ("easyocr", "torch", "cv2", "numpy", "PIL")}
-        print(json.dumps({"dependencies": modules, "model_directory": str(model_directory()),
-                          "models": [path.name for path in model_directory().glob("*.pth")]}, ensure_ascii=False, indent=2))
+        modules = {
+            name: importlib.util.find_spec(name) is not None
+            for name in ("easyocr", "torch", "cv2", "numpy", "PIL")
+        }
+        print(
+            json.dumps(
+                {
+                    "dependencies": modules,
+                    "model_directory": str(model_directory()),
+                    "models": [path.name for path in model_directory().glob("*.pth")],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
         raise SystemExit(0 if all(modules.values()) else 1)
     try:
         print("Đang nạp OCR tiếng Việt/Anh…", flush=True)
@@ -37,6 +54,7 @@ def run_cli(argv=None):
         else:
             from fb_scraper.ocr.service import process_media
             from fb_scraper.storage import database as storage
+
             db = storage.init_db()
             try:
                 stats = process_media(db, engine, post_key=args.post, force=args.force)

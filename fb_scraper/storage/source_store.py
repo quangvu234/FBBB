@@ -1,4 +1,5 @@
 """Nguồn cá nhân/Trang/nhóm; thông tin giới thiệu và lịch sử tìm kiếm nằm trong metadata."""
+
 import json
 from urllib.parse import urlparse
 
@@ -20,7 +21,11 @@ def get_source(db, source_id):
 def write_source(db, kind, label, reference, metadata=None):
     if kind not in {"profile", "page", "group", "dataset"}:
         raise ValueError("source_type phải là profile, page, group hoặc dataset.")
-    row = db.execute("SELECT id FROM sources WHERE source_ref=?", (reference,)).fetchone() if reference else None
+    row = (
+        db.execute("SELECT id FROM sources WHERE source_ref=?", (reference,)).fetchone()
+        if reference
+        else None
+    )
     if row:
         previous = get_source(db, row[0])
         combined = {**previous["metadata"], **(metadata or {})}
@@ -30,11 +35,15 @@ def write_source(db, kind, label, reference, metadata=None):
         # Nguồn dataset là nhãn của tệp đã nhập, không bị đổi loại khi bài trùng URL được thu thập lại.
         if previous["source_type"] == "dataset" and kind != "dataset":
             kind = "dataset"
-        db.execute("UPDATE sources SET source_type=?, source_label=?, last_checked_at=?, metadata=? WHERE id=?",
-                   (kind, label or previous["source_label"], now(), json_text(combined), row[0]))
+        db.execute(
+            "UPDATE sources SET source_type=?, source_label=?, last_checked_at=?, metadata=? WHERE id=?",
+            (kind, label or previous["source_label"], now(), json_text(combined), row[0]),
+        )
         return row[0]
-    cursor = db.execute("INSERT INTO sources(source_type,source_label,source_ref,created_at,last_checked_at,metadata) VALUES(?,?,?,?,?,?)",
-                        (kind, label or "Chưa rõ nguồn", reference, now(), now(), json_text(metadata or {})))
+    cursor = db.execute(
+        "INSERT INTO sources(source_type,source_label,source_ref,created_at,last_checked_at,metadata) VALUES(?,?,?,?,?,?)",
+        (kind, label or "Chưa rõ nguồn", reference, now(), now(), json_text(metadata or {})),
+    )
     return cursor.lastrowid
 
 
@@ -56,19 +65,28 @@ def source_for_post(db, record):
         reference = canonical_entity_url(record.get("author_url", ""), "profile")
     if not reference and record.get("entity_id"):
         # Dùng index sources_entity_idx trên json_extract thay vì đọc và parse JSON từng dòng.
-        row = db.execute("SELECT id FROM sources WHERE json_extract(metadata, '$.entity.entity_id')=? "
-                         "ORDER BY id LIMIT 1", (record["entity_id"],)).fetchone()
+        row = db.execute(
+            "SELECT id FROM sources WHERE json_extract(metadata, '$.entity.entity_id')=? "
+            "ORDER BY id LIMIT 1",
+            (record["entity_id"],),
+        ).fetchone()
         if row:
             return row[0]
     if not reference:
         path = urlparse(record.get("url", "")).path
         owner = path.split("/posts/", 1)[0]
-        reference = canonical_entity_url("https://www.facebook.com" + owner, "profile") if "/posts/" in path else ""
+        reference = (
+            canonical_entity_url("https://www.facebook.com" + owner, "profile")
+            if "/posts/" in path
+            else ""
+        )
     metadata = {"entity_id": record.get("entity_id")}
     if not reference:
         reference = "unresolved:" + record["post_id"]
         metadata["classification_pending"] = True
-    return write_source(db, kind, record.get("source_label") or record.get("author"), reference, metadata)
+    return write_source(
+        db, kind, record.get("source_label") or record.get("author"), reference, metadata
+    )
 
 
 def write_entity(db, kind, entity):
@@ -90,10 +108,20 @@ def save_entity(db, kind, entity):
 
 def insert_search_hit(db, source_id, record):
     from fb_scraper.storage.crawl_store import ACTIVE_RUN
+
     run = ACTIVE_RUN.get()
-    db.execute("INSERT INTO search_hits(source_id,keyword,entity_type,name,search_url,found_at,run_id) VALUES(?,?,?,?,?,?,?)",
-               (source_id, record["keyword"], record["entity_type"], record.get("name"),
-                record.get("search_url"), record["found_at"], run.id if run else None))
+    db.execute(
+        "INSERT INTO search_hits(source_id,keyword,entity_type,name,search_url,found_at,run_id) VALUES(?,?,?,?,?,?,?)",
+        (
+            source_id,
+            record["keyword"],
+            record["entity_type"],
+            record.get("name"),
+            record.get("search_url"),
+            record["found_at"],
+            run.id if run else None,
+        ),
+    )
 
 
 def write_search_result(db, result):

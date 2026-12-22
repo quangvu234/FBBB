@@ -22,7 +22,7 @@ media tách tiến trình và sao lưu database trước migration.
 
 ## 1. Provenance và raw
 
-`groq_assessments` giữ tên lịch sử để tương thích, thêm cột `provider`,
+`ai_assessments` lưu các cột `provider`,
 `served_provider`, `prompt_text`. Model yêu cầu/thực tế, prompt version/hash,
 usage và snapshot đã có tiếp tục được lưu. Prompt mới là
 `osint-verification-v2`. Không điền provider hay toàn bộ prompt lịch sử nếu

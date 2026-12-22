@@ -2,8 +2,10 @@
 
 
 def extend_reviews(db):
-    row = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='ai_reviews'").fetchone()
-    if row is None or 'needs_evidence' in row[0]:
+    row = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='ai_reviews'"
+    ).fetchone()
+    if row is None or "needs_evidence" in row[0]:
         return
     db.execute("""CREATE TABLE ai_reviews_v14 (
         id INTEGER PRIMARY KEY,
@@ -13,7 +15,9 @@ def extend_reviews(db):
         note TEXT NOT NULL DEFAULT '' CHECK(length(note) <= 2000),
         reviewed_at TEXT NOT NULL
     )""")
-    db.execute('INSERT INTO ai_reviews_v14 SELECT id,assessment_id,verdict,reviewer,note,reviewed_at FROM ai_reviews')
-    db.execute('DROP TABLE ai_reviews')
-    db.execute('ALTER TABLE ai_reviews_v14 RENAME TO ai_reviews')
-    db.execute('CREATE INDEX idx_ai_reviews_assessment ON ai_reviews(assessment_id,id DESC)')
+    db.execute(
+        "INSERT INTO ai_reviews_v14 SELECT id,assessment_id,verdict,reviewer,note,reviewed_at FROM ai_reviews"
+    )
+    db.execute("DROP TABLE ai_reviews")
+    db.execute("ALTER TABLE ai_reviews_v14 RENAME TO ai_reviews")
+    db.execute("CREATE INDEX idx_ai_reviews_assessment ON ai_reviews(assessment_id,id DESC)")

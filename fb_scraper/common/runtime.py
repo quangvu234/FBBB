@@ -1,4 +1,5 @@
 """Thiết lập dùng chung khi chương trình khởi động từ main.py."""
+
 import sys
 
 from dotenv import load_dotenv

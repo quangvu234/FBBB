@@ -1,9 +1,16 @@
 """Phân biệt permalink bài Facebook với trang tìm kiếm/điều hướng."""
+
 import hashlib
 import re
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
-FACEBOOK_HOSTS = {"facebook.com", "www.facebook.com", "m.facebook.com", "mbasic.facebook.com", "web.facebook.com"}
+FACEBOOK_HOSTS = {
+    "facebook.com",
+    "www.facebook.com",
+    "m.facebook.com",
+    "mbasic.facebook.com",
+    "web.facebook.com",
+}
 POST_PATH_RE = re.compile(r"/(?:posts|permalink|videos|reel)/(?:\d+|pfbid[a-zA-Z0-9]+)(?:/|$)")
 PHOTO_PATH_RE = re.compile(r"/photos/(?:[^/]+/)*(?:\d+|pfbid[a-zA-Z0-9]+)(?:/|$)")
 SHARE_PATH_RE = re.compile(r"^/share/[pvr]/[a-zA-Z0-9]+/?$")
@@ -127,10 +134,35 @@ def canonical_entity_url(href: str, kind: str) -> str:
                 return f"https://www.facebook.com/{route}/{path_parts[1]}/{numeric_id}"
 
     reserved_routes = {
-        "groups", "search", "posts", "permalink.php", "story.php", "photo", "photo.php",
-        "watch", "videos", "reel", "reels", "stories", "share", "login", "checkpoint",
-        "home.php", "profile.php", "pages", "people", "events", "marketplace", "gaming", "friends",
-        "settings", "help", "notifications", "messages", "me", "about",
+        "groups",
+        "search",
+        "posts",
+        "permalink.php",
+        "story.php",
+        "photo",
+        "photo.php",
+        "watch",
+        "videos",
+        "reel",
+        "reels",
+        "stories",
+        "share",
+        "login",
+        "checkpoint",
+        "home.php",
+        "profile.php",
+        "pages",
+        "people",
+        "events",
+        "marketplace",
+        "gaming",
+        "friends",
+        "settings",
+        "help",
+        "notifications",
+        "messages",
+        "me",
+        "about",
     }
     if not path_parts:
         return ""

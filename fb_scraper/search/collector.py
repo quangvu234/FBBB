@@ -3,18 +3,18 @@
 python main.py search "Nguyễn Văn A" --type profile --max-results 20
 python main.py search "Python Việt Nam" --type group --max-results 20
 """
+
 import argparse
 import asyncio
 
-from fb_scraper.storage.crawl_store import crawl_run, record_error, finish_source
-
 from fb_scraper.browser.connection import browser_context
-from fb_scraper.entities.collector import collect_entities
 from fb_scraper.common.logs import get_logger
 from fb_scraper.common.models import CollectionOptions
 from fb_scraper.common.urls import is_login_url
+from fb_scraper.entities.collector import collect_entities
 from fb_scraper.search.reader import iter_keyword_results
 from fb_scraper.storage import database as storage
+from fb_scraper.storage.crawl_store import crawl_run, finish_source, record_error
 
 log = get_logger(__name__)
 
@@ -71,7 +71,11 @@ async def main(args):
                         for kind in kinds:
                             try:
                                 results = iter_keyword_results(
-                                    page, keyword, kind, args.max_results, args.max_scrolls,
+                                    page,
+                                    keyword,
+                                    kind,
+                                    args.max_results,
+                                    args.max_scrolls,
                                 )
 
                                 async for result in results:
@@ -81,14 +85,22 @@ async def main(args):
                                     if identity not in targets[kind]:
                                         targets[kind][identity] = result["url"]
 
-                                    print(f"  Tìm thấy: {result['name']} -> {result['url']}", flush=True)
+                                    print(
+                                        f"  Tìm thấy: {result['name']} -> {result['url']}",
+                                        flush=True,
+                                    )
                                 finish_source(f"{kind}:{keyword}", True)
 
                             except Exception as error:
                                 record_error(keyword, error)
                                 finish_source(f"{kind}:{keyword}", False)
-                                log.warning("Lỗi tìm %s với từ khóa %r", kind, keyword, exc_info=True)
-                                print(f"  Lỗi tìm {kind} ({type(error).__name__}): {error}", flush=True)
+                                log.warning(
+                                    "Lỗi tìm %s với từ khóa %r", kind, keyword, exc_info=True
+                                )
+                                print(
+                                    f"  Lỗi tìm {kind} ({type(error).__name__}): {error}",
+                                    flush=True,
+                                )
                                 if is_login_url(page.url):
                                     return
                 finally:
@@ -111,11 +123,30 @@ async def main(args):
 
 # Lệnh mới nhận từ khóa thay cho URL; mọi kết quả luôn được thu thập ở chế độ info-only.
 def argument_parser():
-    parser = argparse.ArgumentParser(description="Tìm trang cá nhân/nhóm theo từ khóa và thu thập thông tin giới thiệu.")
-    parser.add_argument("keywords", nargs="+", metavar="KEYWORD", help="một hoặc nhiều từ khóa; đặt từ khóa có khoảng trắng trong dấu ngoặc kép")
-    parser.add_argument("--type", choices=("profile", "group", "both"), default="both", help="loại cần tìm; mặc định both")
-    parser.add_argument("--max-results", type=int, default=20, help="URL tối đa mỗi từ khóa/mỗi loại; 0 để lấy đến khi hết kết quả hoặc hết lượt cuộn")
-    parser.add_argument("--max-scrolls", type=int, default=30, help="số lần cuộn tối đa mỗi tìm kiếm; mặc định 30")
+    parser = argparse.ArgumentParser(
+        description="Tìm trang cá nhân/nhóm theo từ khóa và thu thập thông tin giới thiệu."
+    )
+    parser.add_argument(
+        "keywords",
+        nargs="+",
+        metavar="KEYWORD",
+        help="một hoặc nhiều từ khóa; đặt từ khóa có khoảng trắng trong dấu ngoặc kép",
+    )
+    parser.add_argument(
+        "--type",
+        choices=("profile", "group", "both"),
+        default="both",
+        help="loại cần tìm; mặc định both",
+    )
+    parser.add_argument(
+        "--max-results",
+        type=int,
+        default=20,
+        help="URL tối đa mỗi từ khóa/mỗi loại; 0 để lấy đến khi hết kết quả hoặc hết lượt cuộn",
+    )
+    parser.add_argument(
+        "--max-scrolls", type=int, default=30, help="số lần cuộn tối đa mỗi tìm kiếm; mặc định 30"
+    )
     return parser
 
 

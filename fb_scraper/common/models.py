@@ -4,6 +4,7 @@ BaseModel thuộc Pydantic: kiểm tra dữ liệu có đúng kiểu trước kh
 Ví dụ: "str | None" cho phép chuỗi hoặc None (chưa biết giá trị);
 "list[str]" là danh sách các chuỗi, còn Literal giới hạn những giá trị được phép.
 """
+
 from typing import Literal
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field
@@ -15,6 +16,7 @@ EntityKind = Literal["profile", "group"]
 
 class Post(BaseModel):
     """Một bài viết. Mỗi thuộc tính bên dưới là một trường dữ liệu."""
+
     model_config = ConfigDict(populate_by_name=True)
 
     post_id: str | None = Field(default=None, validation_alias=AliasChoices("post_id", "post_key"))
@@ -59,6 +61,7 @@ class Post(BaseModel):
 
 class Entity(BaseModel):
     """Các trường dùng chung cho cả cá nhân/Trang và nhóm."""
+
     entity_id: str
     url: str
     source_url: str
@@ -70,6 +73,7 @@ class Entity(BaseModel):
 
 class Profile(Entity):
     """Kế thừa các trường của Entity rồi bổ sung thông tin cá nhân/Trang."""
+
     profile_id: str | None = None
     account_type: str | None = None
     bio: str | None = None
@@ -83,6 +87,7 @@ class Profile(Entity):
 
 class Group(Entity):
     """Kế thừa các trường của Entity rồi bổ sung thông tin nhóm."""
+
     group_id: str | None = None
     description: str | None = None
     privacy: Literal["public", "private"] | None = None
@@ -97,6 +102,7 @@ ENTITY_MODELS = {"profile": Profile, "group": Group}
 
 class SearchResult(BaseModel):
     """Một lần tìm thấy URL; cùng URL có thể xuất hiện ở nhiều từ khóa."""
+
     keyword: str
     entity_type: EntityKind
     name: str
@@ -112,6 +118,7 @@ class CollectionOptions(BaseModel):
     all_comments: lấy tất cả bình luận/phản hồi truy cập được, bỏ giới hạn max_comments.
     Khác với Post.comments là số bình luận Facebook hiển thị trên bài.
     """
+
     info_only: bool = False
     max_posts: int = Field(default=20, ge=0)
     max_comments: int = Field(default=0, ge=0)

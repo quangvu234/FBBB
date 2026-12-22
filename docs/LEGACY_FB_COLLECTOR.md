@@ -32,113 +32,6 @@ lệnh `web --open` sẽ dùng lại server và mở tab giao diện, không kh�
 hoặc phân tích lại. `web` không có `--open` chỉ in địa chỉ và thoát khi đã có server.
 Nếu cổng bị ứng dụng khác chiếm, dùng `--port 8766` hoặc giải phóng cổng đó.
 
-## Chọn công cụ crawl
-
-Trang **Thu thập → Công cụ thu thập** cho chọn đúng một crawler:
-
-| Công cụ | Cách hoạt động |
-|---|---|
-| **Playwright · DOM** (mặc định) | Bộ trích xuất hiện có; không dùng token AI để điều hướng |
-| **Browser Use · AI** | Dùng model qua FreeLLMAPI để điều hướng, đọc bài và gọi công cụ lưu bài đã đối chiếu với trang thật |
-
-Cài thêm thư viện tùy chọn vào môi trường dự án:
-
-```powershell
-.\.venv\Scripts\python.exe -X utf8 -m pip install -r requirements-browser-use.txt
-```
-
-Tích hợp ghim **browser-use 0.13.11** để khớp Pydantic/Pillow/python-dotenv hiện tại.
-API của Browser Use 1.x khác 0.x; không tự nâng phiên bản khi chưa cập nhật adapter.
-Mã upstream: [browser-use/browser-use, bản 0.13.11](https://github.com/browser-use/browser-use/tree/0.13.11).
-
-1. Cấu hình Unified API key và Base URL ở **Phân tích → Phân tích AI**.
-2. Ở Thu thập, chọn **Browser Use · AI**, nhập model/profile điều khiển trình duyệt,
-   ví dụ `auto:browser-agent` nếu đã tạo profile này trong FreeLLMAPI.
-3. Chọn giới hạn bước AI trên mỗi nguồn (mặc định 20, tối đa 200), nhập nguồn và số bài.
-   Có thể bắt đầu với 3–5 bài; số bước và số bài là hai giới hạn khác nhau.
-4. Bật **AI · FreeLLMAPI** nếu muốn phân tích sau thu thập, rồi bấm bắt đầu.
-
-Model crawl độc lập với model phân tích. **Browser Use dùng token ngay khi crawl**,
-kể cả khi không bật phân tích bài sau thu thập. Nội dung DOM của trang được gửi
-tới model qua gateway; tùy chọn che liên hệ của phần phân tích không áp dụng cho bước crawl.
-Không dùng Browser Use Cloud và không cần key Browser Use riêng; adapter tắt telemetry,
-cloud sync, ảnh gửi model và lượt AI judge. Model cần trả đúng cấu trúc hành động của Browser Use.
-Hạn mức, khả năng của model và thay đổi giao diện Facebook vẫn có thể làm crawl thất bại.
-
-Luồng Browser Use dùng `Agent` thật để chọn hành động qua FreeLLMAPI:
-
-1. Playwright mở nguồn trong tab Chrome riêng và đưa tab thu thập ra trước.
-2. AI gọi `collect_visible_posts` để đọc các card tại nguồn và lưu từng bài được xác minh.
-3. AI gọi `scroll`, rồi đọc tiếp để lấy các bài mới. Nhật ký hiển thị từng thao tác.
-4. Chỉ mở permalink bằng `navigate` khi cần đọc riêng một bài. Không bắt buộc mở
-   mọi permalink trước khi lưu nội dung đã có trên feed.
-
-Bộ đọc ràng buộc bài với đúng nguồn và card: permalink phải có trong card, nội dung,
-tác giả, thời gian và ảnh phải khớp dữ liệu quan sát. Nhóm phải được xác minh công khai;
-kết quả được dùng lại trong cùng nguồn. Bài ẩn danh vẫn được nhận trong nhóm công khai.
-Không xác minh được thì bỏ qua và ghi lý do. Bộ đọc vẫn phụ thuộc DOM Facebook.
-Prompt/DOM/lịch sử gửi AI đã được thu gọn; request vượt **40 KB** bị chặn trước khi gửi.
-Giới hạn byte không bảo đảm phù hợp với mọi giới hạn token của nhà cung cấp.
-Thời gian chờ mỗi yêu cầu AI dùng đúng cấu hình FreeLLMAPI đã lưu (mặc định 90 giây),
-không tự ép xuống 40 giây làm cắt ngang chuỗi fallback của gateway.
-Không retry tại SDK; lỗi gateway/hạn mức/đầu vào quá lớn dừng lượt chạy, giữ bài đã lưu
-và không tiếp tục gửi các nguồn còn lại hay tự chạy phân tích AI sau đó.
-Sau khi mở nguồn, ứng dụng chờ nội dung bằng DOM tại máy tối đa khoảng 30 giây,
-trước khi khởi động SDK/gọi model. Chỉ có khung `role=main` rỗng chưa được coi là đã tải.
-Nếu trang trắng, còn tải, yêu cầu đăng nhập hoặc bị chặn, lượt chạy dừng với lý do cụ thể
-và không gửi thêm yêu cầu AI hay chuyển sang phân tích 0 bài. Sau mỗi thao tác, trang
-đang tải lại cũng được chờ tại máy trước lượt model tiếp theo. Bốn lần đọc không thu thêm bài sẽ kết thúc
-để tránh lặp vô hạn. Không báo thành công nếu chưa có thao tác thu thập.
-Không đọc được card chưa có nghĩa nguồn rỗng: agent được hướng dẫn kiểm tra permalink
-thật và mở riêng bài khi cần.
-Các khối `role=article` không có permalink hoặc bị ẩn không được dùng để chặn bước
-tìm card trong feed/message; bộ đọc tiếp tục các cách nhận diện còn lại.
-Bộ đọc bỏ qua hộp Thông báo/modal ẩn khi tìm permalink và đối chiếu bằng chứng.
-Schema bắt buộc đúng một hành
-động có công cụ; `action: []`/`action: [{}]` bị từ chối ngay ở lớp model để không đi
-vào cơ chế tự retry phản hồi rỗng của SDK. Không tự đoán hành động từ phần giải thích.
-Lỗi **503** từ nhà cung cấp vẫn cần đợi hoặc đổi model/profile trong FreeLLMAPI.
-Nếu ưu tiên tốc độ thu thập, chọn **Playwright · DOM**, rồi chọn AI ở bước phân tích.
-
-Browser Use kết nối cùng Chrome/hồ sơ đăng nhập đã được project kiểm tra. Agent chỉ
-thấy một tab riêng của lượt crawl qua relay CDP cục bộ; tab giao diện và các tab khác
-không được công bố cho agent và không bị bộ kiểm soát tên miền của SDK đóng.
-Tab thu thập được dùng lại cho agent; điều hướng dùng Playwright theo sự kiện `commit`,
-giống crawler DOM, để không phụ thuộc `DOMContentLoaded` của ứng dụng Facebook.
-Mở nguồn tối đa hai lượt, 30 giây/lượt; kết nối SDK có giới hạn 15 giây và thông báo
-tiến trình riêng. Các lỗi này dừng trước khi gọi AI. Tab tạm để xác minh nhóm hoặc
-đọc bình luận vẫn có thể xuất hiện trong lúc bổ sung dữ liệu và được đóng sau đó.
-Lỗi kết nối tạm thời như `ERR_INTERNET_DISCONNECTED`, `ERR_NETWORK_CHANGED` hoặc
-`ERR_CONNECTION_RESET` được thử lại một lần sau 1 giây. Nếu vẫn lỗi, giao diện giữ
-mã lỗi mạng cụ thể; thông báo không mặc định khẳng định đã thử hai lượt cho mọi lỗi.
-Trên Windows, worker dùng `PeekNamedPipe` để chờ lệnh Dừng và chỉ đọc khi có dữ liệu.
-Cách này tránh deadlock khi watchdog của Browser Use nạp `imageio`/NumPy trong lúc
-pipe điều khiển vẫn mở. Kiểm thử worker giữ pipe mở trong toàn bộ lượt thu thập,
-dùng Chrome và SDK thật với trang/model giả; không chỉ kiểm tra kết nối độc lập.
-Nếu báo Chrome không phản hồi đầy đủ khi kết nối CDP, đóng và mở lại cửa sổ Chrome
-của project rồi thử lại. Cổng CDP vẫn trả lời không có nghĩa mọi tab đều phản hồi;
-không cần xóa `fb_profile` hoặc dữ liệu đăng nhập để xử lý trường hợp này.
-Relay chỉ mở trên loopback với đường dẫn ngẫu nhiên và đóng cùng lượt xử lý nguồn.
-Agent chỉ
-được cấp các công cụ điều hướng/đọc, cuộn/chờ và mở rộng “Xem thêm”; không cấp nhập liệu, click
-tùy ý, chạy JavaScript tùy ý, đọc/ghi file hay upload. Công cụ lưu chỉ nhận bài đang mở
-đúng permalink hoặc card đã ràng buộc tại nguồn, đối chiếu nguyên văn và trạng thái công khai.
-Nhóm phải được xác minh công khai trước khi chạy agent.
-Bài lưu ngay qua pipeline chung; bình luận/reply, ảnh và OCR tiếp tục dùng các module
-hiện có. Vì vậy phần bổ sung này vẫn có thể bị ảnh hưởng khi DOM bình luận/ảnh thay đổi.
-Nếu không xác minh được dữ liệu, adapter bỏ qua hoặc báo lỗi, không tự bịa trường còn thiếu.
-`list_post_links` kích hoạt việc hiển thị link thời gian bị ẩn, chuẩn hóa permalink
-và giữ URL đầy đủ trong bộ nhớ agent. Nếu AI đọc cùng một danh sách link ba lần mà
-không có bài mới hoặc thay đổi danh sách, lượt xử lý nguồn dừng để hạn chế dùng token.
-
-Nút Dừng ngắt agent và giữ các bài đã lưu. Nếu sau 5 giây worker chưa phản hồi,
-server kết thúc cây tiến trình worker, dọn các tab do lượt crawl tạo và giải phóng
-khóa AI để có thể bắt đầu lượt mới. Chrome, tab khác và phiên đăng nhập được giữ.
-Khi lỗi hoặc hết giới hạn bước, không tự
-chuyển sang crawler khác. Lịch sử lưu công cụ, model crawl và giới hạn bước trong
-`crawl_runs.config`. Chọn Browser Use không tự đánh dấu bài “đã phân tích AI”; dấu đó
-chỉ xuất hiện khi thực sự có kết quả phân tích AI được lưu.
-
 ## Chọn phân tích khi bắt đầu crawl
 
 Hệ thống **chỉ phân tích bằng AI**. Trang Thu thập có ô **AI · FreeLLMAPI**:
@@ -380,7 +273,7 @@ Mở riêng Chrome:
 ```
 
 Các tab do collector tạo được đóng khi xử lý xong; Chrome được giữ lại.
-Ở cả chế độ DOM và Browser Use, collector kết nối qua relay CDP cục bộ và chỉ
+Collector kết nối qua relay CDP cục bộ và chỉ
 quản lý các tab do lượt thu thập tạo. Vì vậy một tab Facebook/giao diện đang mở
 không còn buộc Playwright phải khởi tạo lại tab đó trước khi bắt đầu crawl.
 Các tab cũ, nội dung đang nhập và phiên đăng nhập được giữ nguyên; khi dừng/lỗi,
@@ -590,11 +483,11 @@ fbbtl-main/
 ├── main.py                 # Điều phối CLI
 ├── start_ui.cmd            # Mở web và Chrome trên Windows
 ├── requirements.txt
-├── requirements-browser-use.txt  # Cài crawler AI tùy chọn
+
 ├── .env.example
 ├── fb_scraper/
 │   ├── browser/            # Khởi động và kết nối Chrome
-│   ├── browser_use/        # Adapter crawler AI và các công cụ đọc Facebook
+
 │   ├── posts/              # Bài, bình luận, tải ảnh
 │   ├── entities/           # Thông tin cá nhân/Trang/nhóm
 │   ├── search/             # Tìm URL đối tượng
@@ -612,7 +505,7 @@ fbbtl-main/
 │       ├── templates/      # HTML; analysis/ chứa nội dung từng trang phân tích
 │       └── static/         # JS/CSS chia theo chức năng
 │           ├── shared/     # Khung trang, API, giao diện và thành phần dùng chung
-│           ├── collect/    # Form thu thập và lựa chọn crawler/phân tích
+│           ├── collect/    # Form thu thập và tùy chọn phân tích
 │           ├── posts/      # Danh sách, chi tiết bài và bình luận
 │           ├── analysis/   # Các trang phân tích và analysis-ui.js dùng chung
 │           ├── ai/         # Cấu hình, hàng đợi và bằng chứng FreeLLMAPI

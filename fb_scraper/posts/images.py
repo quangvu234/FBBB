@@ -4,6 +4,7 @@
 OCR đọc sai. Khi bật OCR và ảnh nhỏ hơn FULL_SIZE_MIN_WIDTH, mở trang ảnh (/photo/?fbid=…) trong tab
 phụ để lấy bản lớn mà Facebook hiển thị cho chính người dùng; không thành công thì dùng ảnh thu nhỏ.
 """
+
 import asyncio
 import hashlib
 from urllib.parse import urlparse
@@ -29,7 +30,9 @@ LARGEST_IMAGE_JS = r"""() => {
 
 def is_photo_page(url):
     parsed = urlparse(url or "")
-    return parsed.hostname in FACEBOOK_HOSTS and ("/photo" in parsed.path or "/photos/" in parsed.path)
+    return parsed.hostname in FACEBOOK_HOSTS and (
+        "/photo" in parsed.path or "/photos/" in parsed.path
+    )
 
 
 async def resolve_full_image(context, photo_url, current_width):
@@ -39,7 +42,9 @@ async def resolve_full_image(context, photo_url, current_width):
         page = await context.new_page()
         await page.goto(photo_url, wait_until="domcontentloaded", timeout=20000)
         try:
-            await page.wait_for_selector('img[data-visualcompletion="media-vc-image"]', timeout=8000)
+            await page.wait_for_selector(
+                'img[data-visualcompletion="media-vc-image"]', timeout=8000
+            )
         except Exception:
             pass
         best = await page.evaluate(LARGEST_IMAGE_JS)
@@ -59,11 +64,15 @@ async def fetch_image(context, url, attempts=len(RETRY_DELAYS) + 1):
     for attempt in range(attempts):
         try:
             response = await context.request.get(url, timeout=20000)
-            content_type = (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+            content_type = (
+                (response.headers.get("content-type") or "").split(";")[0].strip().lower()
+            )
             if response.ok:
                 body = await response.body()
                 if not content_type.startswith("image/") or len(body) < 512:
-                    raise ValueError(f"không phải ảnh hợp lệ ({content_type or 'không rõ'}, {len(body)} byte)")
+                    raise ValueError(
+                        f"không phải ảnh hợp lệ ({content_type or 'không rõ'}, {len(body)} byte)"
+                    )
                 return body, content_type
             last_error = RuntimeError(f"HTTP {response.status}")
             if response.status < 500 and response.status != 429:
@@ -81,7 +90,9 @@ async def fetch_image(context, url, attempts=len(RETRY_DELAYS) + 1):
     try:
         return await fetch_browser_image(context, url)
     except Exception as error:
-        raise RuntimeError(f"Tải HTTP thất bại ({last_error}); Chrome thất bại ({error})") from error
+        raise RuntimeError(
+            f"Tải HTTP thất bại ({last_error}); Chrome thất bại ({error})"
+        ) from error
 
 
 async def fetch_browser_image(context, url):
@@ -107,7 +118,11 @@ async def download_images(context, post, limit=None, full_size=False):
     for index, image_url in enumerate(post.get("images", [])[:limit]):
         info = meta.get(image_url, {})
         source_url, upgraded = image_url, False
-        if full_size and (info.get("w") or 0) < FULL_SIZE_MIN_WIDTH and is_photo_page(info.get("page")):
+        if (
+            full_size
+            and (info.get("w") or 0) < FULL_SIZE_MIN_WIDTH
+            and is_photo_page(info.get("page"))
+        ):
             better = await resolve_full_image(context, info["page"], info.get("w"))
             if better:
                 source_url, upgraded = better, True
@@ -119,23 +134,39 @@ async def download_images(context, post, limit=None, full_size=False):
                     raise
                 body, content_type = await fetch_image(context, image_url)  # quay về ảnh thu nhỏ
                 upgraded = False
-            image_path = storage.IMG_DIR / f"{post['post_id']}_{index}{EXTENSIONS.get(content_type, '.jpg')}"
+            image_path = (
+                storage.IMG_DIR / f"{post['post_id']}_{index}{EXTENSIONS.get(content_type, '.jpg')}"
+            )
             image_path.write_bytes(body)
             downloaded_files.append(str(image_path))
-            post.setdefault("media", []).append({
-                "media_type": "gif" if content_type == "image/gif" else "image",
-                "media_url": image_url, "file_path": str(image_path), "position": index,
-                "file_hash": hashlib.sha256(body).hexdigest(),
-                "metadata": {"full_size": upgraded, "content_type": content_type, "download_error": None},
-            })
+            post.setdefault("media", []).append(
+                {
+                    "media_type": "gif" if content_type == "image/gif" else "image",
+                    "media_url": image_url,
+                    "file_path": str(image_path),
+                    "position": index,
+                    "file_hash": hashlib.sha256(body).hexdigest(),
+                    "metadata": {
+                        "full_size": upgraded,
+                        "content_type": content_type,
+                        "download_error": None,
+                    },
+                }
+            )
             if upgraded:
                 print(f"  Ảnh {index}: đã lấy bản độ phân giải cao cho OCR", flush=True)
         except Exception as error:
             record_error(post.get("post_id", "image"), error)
-            post.setdefault("media", []).append({
-                "media_type": "image", "media_url": image_url, "position": index,
-                "metadata": {"download_error": str(error)[:1000]},
-            })
-            log.warning("Không tải được ảnh %s của bài %s", index, post.get("post_id"), exc_info=True)
+            post.setdefault("media", []).append(
+                {
+                    "media_type": "image",
+                    "media_url": image_url,
+                    "position": index,
+                    "metadata": {"download_error": str(error)[:1000]},
+                }
+            )
+            log.warning(
+                "Không tải được ảnh %s của bài %s", index, post.get("post_id"), exc_info=True
+            )
             print(f"  Không tải được ảnh {index}: {type(error).__name__}: {error}", flush=True)
     return downloaded_files

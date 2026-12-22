@@ -1,1 +1,145 @@
-<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tổng quan · ContentLens</title><script>try{document.documentElement.dataset.theme=localStorage.getItem('fbc-theme')||'light'}catch{}</script><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/material.css"><link rel="stylesheet" href="/components.css"><link rel="stylesheet" href="/workspaces.css"><link rel="stylesheet" href="/dashboard.css"><script type="module" src="/dashboard.js"></script></head><body><aside id="app-sidebar" class="sidebar"></aside><main class="dashboard"><header class="page-header"><div><p class="page-eyebrow">Không gian làm việc</p><h1>Tổng quan</h1><p class="page-sub">Theo dõi dữ liệu, tiến độ xử lý và công việc cần làm.</p></div><div class="page-actions"><button id="export-report" class="secondary-button" type="button" disabled><span data-icon="download"></span>Xuất báo cáo</button><a class="primary-button" href="/"><span data-icon="plus"></span>Thu thập mới</a></div></header><div id="dashboard-filters" class="dash-toolbar" inert><div class="dash-period" role="group" aria-label="Khoảng thời gian"><button type="button" data-period="7" aria-pressed="false">7 ngày gần đây</button><button type="button" data-period="30" aria-pressed="false">30 ngày</button><button type="button" data-period="all" aria-pressed="true">Tất cả</button><button type="button" id="custom-period" data-period="custom" aria-controls="date-form" aria-expanded="false" aria-pressed="false">Tùy chọn</button></div><label class="dash-origin"><span data-icon="layers"></span><select id="origin" aria-label="Lọc theo nguồn"><option value="">Tất cả nguồn</option></select></label><p id="dash-state" role="status">Đang đọc dữ liệu…</p><button id="refresh" class="icon-button" type="button" aria-label="Làm mới"><span data-icon="refresh"></span></button></div><form id="date-form" class="dash-dates" hidden><label>Từ ngày<input type="date" id="from-date" required></label><label>Đến ngày<input type="date" id="to-date" required></label><button class="secondary-button" type="submit">Áp dụng</button></form><p id="dash-error" class="alert" role="alert" hidden></p><div id="report" hidden><section id="metrics" class="dash-metrics" aria-label="Các chỉ số chính"></section><div class="dash-main-grid"><section class="panel dash-work"><header class="section-head"><h2>Công việc cần xử lý</h2><a class="text-button" href="/review">Xem cảnh báo <span data-icon="chevronRight"></span></a></header><div class="table-wrap"><table class="work-table"><thead><tr><th>Nội dung</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody id="dashboard-alert-list"></tbody></table></div><p id="dashboard-alert-caption" class="dash-caption"></p></section><section class="panel dash-progress"><header class="section-head"><h2>Tiến độ dữ liệu</h2></header><div id="data-progress"></div><p class="dash-caption">Mỗi bước sử dụng mẫu số riêng.</p></section></div><div class="dash-secondary-grid"><section class="panel dash-chart"><header class="section-head"><h2>Độ phủ phân tích</h2><div class="chart-legend"><span><i class="legend-collected"></i>Đã thu thập</span><span><i class="legend-analyzed"></i>Đã phân tích</span></div></header><div id="processing-chart"></div><p class="dash-caption">Kết quả phân tích hiện hành, nhóm theo ngày thu thập bài.</p></section><section class="panel dash-quality"><header class="section-head"><h2>Tình trạng dữ liệu</h2></header><div id="data-quality"></div><a class="text-button" href="/posts">Kiểm tra nội dung <span data-icon="chevronRight"></span></a></section></div><section class="panel dash-activity"><header class="section-head"><h2>Hoạt động gần đây</h2><a class="text-button" href="/history">Xem lịch sử</a></header><div id="recent-activity"></div></section><p id="report-updated" class="dash-caption"></p></div></main><div id="toast" class="toast" role="status" hidden></div></body></html>
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tổng quan · FBCollector</title>
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('fbc-theme') || 'light';
+      } catch {}
+    </script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/material.css" />
+    <link rel="stylesheet" href="/components.css" />
+    <link rel="stylesheet" href="/workspaces.css" />
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script type="module" src="/dashboard.js"></script>
+  </head>
+  <body>
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="dashboard">
+      <header class="page-header">
+        <div>
+          <h1>Tổng quan</h1>
+        </div>
+        <div class="page-actions">
+          <button id="export-report" class="secondary-button" type="button" disabled>
+            <span data-icon="download"></span>
+            Xuất báo cáo
+          </button>
+          <a class="primary-button" href="/">
+            <span data-icon="plus"></span>
+            Thu thập mới
+          </a>
+        </div>
+      </header>
+      <div id="dashboard-filters" class="dash-toolbar" inert>
+        <div class="dash-period" role="group" aria-label="Khoảng thời gian">
+          <button type="button" data-period="7" aria-pressed="false">7 ngày gần đây</button>
+          <button type="button" data-period="30" aria-pressed="false">30 ngày</button>
+          <button type="button" data-period="all" aria-pressed="true">Tất cả</button>
+          <button
+            type="button"
+            id="custom-period"
+            data-period="custom"
+            aria-controls="date-form"
+            aria-expanded="false"
+            aria-pressed="false"
+          >
+            Tùy chọn
+          </button>
+        </div>
+        <label class="dash-origin">
+          <span data-icon="layers"></span>
+          <select id="origin" aria-label="Lọc theo nguồn">
+            <option value="">Tất cả nguồn</option>
+          </select>
+        </label>
+        <p id="dash-state" role="status">Đang đọc dữ liệu…</p>
+        <button id="refresh" class="icon-button" type="button" aria-label="Làm mới">
+          <span data-icon="refresh"></span>
+        </button>
+      </div>
+      <form id="date-form" class="dash-dates" hidden>
+        <label>
+          Từ ngày
+          <input type="date" id="from-date" required />
+        </label>
+        <label>
+          Đến ngày
+          <input type="date" id="to-date" required />
+        </label>
+        <button class="secondary-button" type="submit">Áp dụng</button>
+      </form>
+      <p id="dash-error" class="alert" role="alert" hidden></p>
+      <div id="report" hidden>
+        <section id="metrics" class="dash-metrics" aria-label="Các chỉ số chính"></section>
+        <div class="dash-main-grid">
+          <section class="panel dash-work">
+            <header class="section-head">
+              <h2>Công việc cần xử lý</h2>
+              <a id="pending-alerts" class="text-button" href="/posts?level=ALERT&amp;review=unreviewed">
+                Xem cảnh báo
+                <span data-icon="chevronRight"></span>
+              </a>
+            </header>
+            <div class="table-wrap">
+              <table class="work-table">
+                <thead>
+                  <tr>
+                    <th>Nội dung</th>
+                    <th>Trạng thái</th>
+                    <th>Thao tác</th>
+                  </tr>
+                </thead>
+                <tbody id="dashboard-alert-list"></tbody>
+              </table>
+            </div>
+            <p id="dashboard-alert-caption" class="dash-caption"></p>
+          </section>
+          <section class="panel dash-progress">
+            <header class="section-head"><h2>Tiến độ dữ liệu</h2></header>
+            <div id="data-progress"></div>
+            <p class="dash-caption">Mỗi bước sử dụng mẫu số riêng.</p>
+          </section>
+        </div>
+        <div class="dash-secondary-grid">
+          <section class="panel dash-chart">
+            <header class="section-head">
+              <h2>Độ phủ phân tích</h2>
+              <div class="chart-legend">
+                <span>
+                  <i class="legend-collected"></i>
+                  Đã thu thập
+                </span>
+                <span>
+                  <i class="legend-analyzed"></i>
+                  Đã phân tích
+                </span>
+              </div>
+            </header>
+            <div id="processing-chart"></div>
+            <p class="dash-caption">Kết quả phân tích hiện hành, nhóm theo ngày thu thập bài.</p>
+          </section>
+          <section class="panel dash-quality">
+            <header class="section-head"><h2>Tình trạng dữ liệu</h2></header>
+            <div id="data-quality"></div>
+            <a class="text-button" href="/posts">
+              Kiểm tra nội dung
+              <span data-icon="chevronRight"></span>
+            </a>
+          </section>
+        </div>
+        <section class="panel dash-activity">
+          <header class="section-head">
+            <h2>Hoạt động gần đây</h2>
+            <a class="text-button" href="/history">Xem lịch sử</a>
+          </header>
+          <div id="recent-activity"></div>
+        </section>
+      </div>
+    </main>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

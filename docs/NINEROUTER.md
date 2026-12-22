@@ -48,8 +48,7 @@ không được dùng thay cho key 9Router. Xóa key cục bộ không xóa bi�
   Model cần hỗ trợ sinh JSON; kết nối thành công chưa chứng minh chất lượng.
 - Lịch sử ghi `provider=9router`, model yêu cầu/thực tế, cấu hình, token và
   hợp đồng yêu cầu. Không suy đoán upstream nếu gateway không báo tuyến.
-- Phân tích từng bài, hàng đợi, xử lý sau crawl và Browser Use dùng gateway
-  đã lưu. Browser Use vẫn cần model hỗ trợ công cụ và gói đúng phiên bản.
+- Phân tích từng bài, hàng đợi và xử lý sau thu thập dùng gateway đã lưu.
 - Phiên âm Whisper và OCR tiếp tục chạy cục bộ; chỉ bước phân tích văn bản
   gửi dữ liệu đến gateway. Việc thêm 9Router chưa bổ sung Vision trực tiếp.
 

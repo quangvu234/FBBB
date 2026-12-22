@@ -1,4 +1,5 @@
 """Bình luận có cấu trúc; giữ tương thích với danh sách chuỗi của bản cũ."""
+
 import base64
 import binascii
 import re
@@ -67,8 +68,15 @@ def comment_key(comment):
     """Ưu tiên Facebook ID; thiếu ID thì chỉ gộp các bản ghi có cùng ngữ cảnh."""
     if comment["comment_id"]:
         return ("id", comment["comment_id"])
-    return ("text", comment["author"], comment["author_url"], comment["text"],
-            comment["parent_comment_id"], comment["root_comment_id"], comment["is_reply"])
+    return (
+        "text",
+        comment["author"],
+        comment["author_url"],
+        comment["text"],
+        comment["parent_comment_id"],
+        comment["root_comment_id"],
+        comment["is_reply"],
+    )
 
 
 def merge_comment_records(*batches):
@@ -78,7 +86,11 @@ def merge_comment_records(*batches):
         for comment in normalize_comments(batch):
             key = comment_key(comment)
             previous = merged.get(key, {})
-            updates = {field: value for field, value in comment.items() if value is not None and value != ""}
+            updates = {
+                field: value
+                for field, value in comment.items()
+                if value is not None and value != ""
+            }
             updates["text"] = fuller_text(previous.get("text"), updates.get("text"))
             merged[key] = Comment.model_validate({**previous, **updates}).model_dump()
     return list(merged.values())
@@ -92,7 +104,9 @@ def needs_comment_refresh(comments, limit):
         return False
     roots = [comment for comment in normalize_comments(comments) if not comment["is_reply"]]
     return len(roots) < limit or any(
-        not comment["comment_id"] or comment["is_reply"] is None or not comment["author"]
+        not comment["comment_id"]
+        or comment["is_reply"] is None
+        or not comment["author"]
         or is_collapsed_text(comment["text"])
         for comment in normalize_comments(comments)
     )

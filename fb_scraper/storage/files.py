@@ -1,4 +1,5 @@
 """Xuất snapshot qua file tạm và xử lý khóa file trên Windows."""
+
 import json
 import os
 import tempfile
@@ -10,8 +11,9 @@ from fb_scraper.storage.schema import as_dict
 
 def csv_value(value):
     """Giữ chuỗi xuất CSV ở dạng văn bản khi mở bằng ứng dụng bảng tính."""
-    if isinstance(value, str) and (value.lstrip().startswith(("=", "+", "-", "@"))
-                                   or value.startswith(("\t", "\r", "\n"))):
+    if isinstance(value, str) and (
+        value.lstrip().startswith(("=", "+", "-", "@")) or value.startswith(("\t", "\r", "\n"))
+    ):
         return "'" + value
     return value
 
@@ -19,6 +21,7 @@ def csv_value(value):
 # Xuất bảng ra JSONL; dùng chung cơ chế xử lý khóa file cho bài viết, trang cá nhân và nhóm.
 def export_rows(db, target, query, json_fields=(), transform=None):
     """Đọc từng dòng SQLite và ghi JSONL qua cơ chế xuất file an toàn."""
+
     def write_rows(output):
         # Đây là hàm được atomic_write gọi sau khi đã mở file tạm.
         cursor = db.execute(query)

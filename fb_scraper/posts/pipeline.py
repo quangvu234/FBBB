@@ -1,4 +1,5 @@
 """Lưu bài trước, rồi bổ sung bình luận, ảnh và OCR."""
+
 import asyncio
 from pathlib import Path
 
@@ -6,13 +7,24 @@ from fb_scraper.common.comments import merge_comment_records, needs_comment_refr
 from fb_scraper.common.content import fuller_text
 from fb_scraper.common.logs import get_logger
 from fb_scraper.posts.comments import COMMENT_SCAN_VERSION, scrape_top_comments
-from fb_scraper.posts.reader import iter_source_posts
 from fb_scraper.posts.images import download_images
-from fb_scraper.storage.database import known_ids, load_post, mark_comments_scanned, save_post
-from fb_scraper.storage.crawl_store import ACTIVE_RUN, crawl_run, record_discovery, record_error
 from fb_scraper.posts.quality import mark_comment_quality
-from fb_scraper.storage.media_store import absolute_path, post_media_input, write_media
+from fb_scraper.posts.reader import iter_source_posts
+from fb_scraper.storage.crawl_store import (
+    ACTIVE_RUN,
+    crawl_run,
+    record_discovery,
+    record_error,
+)
+from fb_scraper.storage.database import (
+    known_ids,
+    load_post,
+    mark_comments_scanned,
+    save_post,
+)
 from fb_scraper.storage.entity_store import refresh_entities
+from fb_scraper.storage.media_store import absolute_path, post_media_input, write_media
+from fb_scraper.storage.subjects import post_subjects, subject_url
 
 log = get_logger(__name__)
 
@@ -28,26 +40,43 @@ async def read_images(context, post, ocr):
             post["ocr"].append(result)
             if result.get("status") == "error":
                 record_error(post.get("post_id", "ocr"), result.get("error", "OCR failed"))
-                print(f"  Không đọc được chữ trong ảnh {Path(image_file).name}: {result.get('error')}", flush=True)
+                print(
+                    f"  Không đọc được chữ trong ảnh {Path(image_file).name}: {result.get('error')}",
+                    flush=True,
+                )
             else:
-                print(f"  OCR {Path(image_file).name}: {len(result.get('text', ''))} ký tự", flush=True)
-
-
+                print(
+                    f"  OCR {Path(image_file).name}: {len(result.get('text', ''))} ký tự",
+                    flush=True,
+                )
 
 
 async def read_comment_images(context, db, post_key, ocr):
     """Tải ảnh trong bình luận đã lưu và gắn OCR vào đúng media của bình luận."""
     saved = load_post(db, post_key)
     for comment in saved.get("comment_records", []):
-        pictures = [item for item in comment.get("media", []) if item["media_type"] in {"image", "gif"} and item.get("media_url")]
+        pictures = [
+            item
+            for item in comment.get("media", [])
+            if item["media_type"] in {"image", "gif"} and item.get("media_url")
+        ]
         if not pictures:
             continue
-        missing = any(not item.get("file_path") or not absolute_path(item["file_path"]).is_file() for item in pictures)
-        pending = any(item.get("ocr_text") is None or item.get("metadata", {}).get("ocr_last_error") for item in pictures)
+        missing = any(
+            not item.get("file_path") or not absolute_path(item["file_path"]).is_file()
+            for item in pictures
+        )
+        pending = any(
+            item.get("ocr_text") is None or item.get("metadata", {}).get("ocr_last_error")
+            for item in pictures
+        )
         if not missing and not (ocr and pending):
             continue
-        attachment = {"post_id": f"comment-{comment['id']}", "images": [item["media_url"] for item in pictures],
-                      "media": pictures}
+        attachment = {
+            "post_id": f"comment-{comment['id']}",
+            "images": [item["media_url"] for item in pictures],
+            "media": pictures,
+        }
         try:
             await read_images(context, attachment, ocr)
         except Exception as error:
@@ -59,17 +88,49 @@ async def read_comment_images(context, db, post_key, ocr):
                 refresh_entities(db, saved["id"])
 
 
-async def collect_source_posts(page, context, db, source, options, known_post_ids=None, ocr=None, post_fields=None, *, post_iterator=None):
+async def collect_source_posts(
+    page,
+    context,
+    db,
+    source,
+    options,
+    known_post_ids=None,
+    ocr=None,
+    post_fields=None,
+    *,
+    post_iterator=None,
+):
     config = options.model_dump() if hasattr(options, "model_dump") else vars(options)
     own_run = ACTIVE_RUN.get() is None
     with crawl_run(db, {"entrypoint": "collector", "sources": [source], "options": config}) as run:
-        result = await _collect_source_posts(page, context, db, source, options, known_post_ids, ocr, post_fields, post_iterator=post_iterator)
+        result = await _collect_source_posts(
+            page,
+            context,
+            db,
+            source,
+            options,
+            known_post_ids,
+            ocr,
+            post_fields,
+            post_iterator=post_iterator,
+        )
         if own_run:
             run.source_finished(source.get("name", source.get("url", "unknown")), not run.errors)
         return result
 
 
-async def _collect_source_posts(page, context, db, source, options, known_post_ids=None, ocr=None, post_fields=None, *, post_iterator=None):
+async def _collect_source_posts(
+    page,
+    context,
+    db,
+    source,
+    options,
+    known_post_ids=None,
+    ocr=None,
+    post_fields=None,
+    *,
+    post_iterator=None,
+):
     """Thu thập và lưu bài của một nguồn; lưu nội dung trước, sau đó mới bổ sung bình luận, ảnh và OCR.
 
     options: CollectionOptions (max_posts, max_comments).
@@ -84,8 +145,42 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
     updated_count = 0
     seen_count = 0
     filtered_count = 0
+    targets = {subject_url(source.get(key)) for key in ("url", "requested_url")}
+    targets.discard("")
+
+    def skip_verified(post):
+        nonlocal filtered_count
+        # single.collect đã đối chiếu chính xác permalink người dùng yêu cầu.
+        if source.get("single_post"):
+            return False
+        author, group = post_subjects(post.get("author_url"), post.get("url"))
+        if not author and post["post_id"] in known_post_ids:
+            row = db.execute(
+                "SELECT author_url,url FROM posts WHERE post_key=?", (post["post_id"],)
+            ).fetchone()
+            if row:
+                author, previous_group = post_subjects(*row)
+                group = group or previous_group
+        # Thu thập đích danh một nhóm vẫn bỏ qua các tác giả đã xác minh trong nhóm.
+        if author and author in targets:
+            return False
+        for url in (author, group):
+            if not url or url in targets:
+                continue
+            if db.execute("SELECT 1 FROM verified_subjects WHERE url=?", (url,)).fetchone():
+                record_discovery(db, source, post, "filtered", reason="verified_subject")
+                filtered_count += 1
+                return True
+        return False
+
     comment_limit = None if getattr(options, "all_comments", False) else options.max_comments
-    async for post in post_iterator if post_iterator is not None else iter_source_posts(page, source, options.max_posts):
+    async for post in (
+        post_iterator
+        if post_iterator is not None
+        else iter_source_posts(page, source, options.max_posts, skip=skip_verified)
+    ):
+        if post_iterator is not None and skip_verified(post):
+            continue
         seen_count += 1
         if post_fields:
             post.update(post_fields)
@@ -94,8 +189,9 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
         if post_id in known_post_ids:
             previous_post = load_post(db, post_id)
             from fb_scraper.storage.provenance import append_raw
+
             with db:
-                append_raw(db, previous_post['id'], post)
+                append_raw(db, previous_post["id"], post)
             previous_post["is_available"] = True
             previous_post["availability_reason"] = "observed"
             source_changed = False
@@ -123,17 +219,33 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
                 if post.get(field) not in (None, ""):
                     previous_post[field] = post[field]
             # last_seen_at/last_checked_at phải đổi cả khi bài và bình luận đã đầy đủ.
-            excluded = {"top_comments", "media", "images", "image_files", "ocr", "source_record", "comment_records"}
-            save_post(db, {field: value for field, value in previous_post.items() if field not in excluded})
-            incoming_video=[item for item in post.get('media',[]) if item.get('media_type')=='video']
+            excluded = {
+                "top_comments",
+                "media",
+                "images",
+                "image_files",
+                "ocr",
+                "source_record",
+                "comment_records",
+            }
+            save_post(
+                db,
+                {field: value for field, value in previous_post.items() if field not in excluded},
+            )
+            incoming_video = [
+                item for item in post.get("media", []) if item.get("media_type") == "video"
+            ]
             if incoming_video:
-                with db:write_media(db,incoming_video,post_id=previous_post['id'])
+                with db:
+                    write_media(db, incoming_video, post_id=previous_post["id"])
             record_discovery(db, source, post, "existing", seen_count)
 
             old_comments = previous_post["top_comments"]
             # Bài quét bằng cách đọc cũ (chưa lấy được reply) được quét lại dù đã đủ bình luận gốc.
             outdated_scan = previous_post.get("comment_scan_version", 0) < COMMENT_SCAN_VERSION
-            if needs_comment_refresh(old_comments, comment_limit) or (comment_limit and outdated_scan):
+            if needs_comment_refresh(old_comments, comment_limit) or (
+                comment_limit and outdated_scan
+            ):
                 print(f"  Bổ sung bình luận cho bài đã có: {post_id}", flush=True)
                 comment_url = post["url"]
                 if not comment_url:
@@ -147,7 +259,9 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
                     new_comments = None
                 if new_comments:
                     # Giữ các bản ghi cũ và quan hệ đã biết khi DOM chỉ tải một phần.
-                    previous_post["top_comments"] = merge_comment_records(old_comments, new_comments)
+                    previous_post["top_comments"] = merge_comment_records(
+                        old_comments, new_comments
+                    )
                     if post["url"]:
                         previous_post["url"] = post["url"]
 
@@ -164,10 +278,19 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
             # Thu bù ảnh/OCR cho bài đã có khi lần trước thiếu hoặc chưa bật OCR.
             ocr_missing = not previous_post.get("ocr") or any(
                 item.get("metadata", {}).get("ocr_last_error") or item.get("ocr_text") is None
-                for item in previous_post.get("media", []) if item.get("media_type") in {"image", "gif"})
-            pictures = [item for item in previous_post.get("media", []) if item.get("media_type") in {"image", "gif"}]
-            missing_images = any(item.get("media_url") and (
-                not item.get("file_path") or not absolute_path(item["file_path"]).is_file()) for item in pictures)
+                for item in previous_post.get("media", [])
+                if item.get("media_type") in {"image", "gif"}
+            )
+            pictures = [
+                item
+                for item in previous_post.get("media", [])
+                if item.get("media_type") in {"image", "gif"}
+            ]
+            missing_images = any(
+                item.get("media_url")
+                and (not item.get("file_path") or not absolute_path(item["file_path"]).is_file())
+                for item in pictures
+            )
             new_images = set(post.get("images", [])) - set(previous_post.get("images", []))
             if missing_images or new_images or (ocr and ocr_missing):
                 try:
@@ -219,9 +342,14 @@ async def _collect_source_posts(page, context, db, source, options, known_post_i
 
     print(
         f"  Đã lưu mới: {saved_count}; bài đã có: {skipped_count}; "
-        f"bài bổ sung bình luận: {updated_count}",
+        f"bài bổ sung bình luận: {updated_count}; bỏ qua do đã xác minh: {filtered_count}",
         flush=True,
     )
     # Thống kê để đo hiệu quả từ khóa/nguồn (worker ghi vào keywords.stats / sources).
-    return {"seen": seen_count, "saved": saved_count, "existing": skipped_count,
-            "filtered": filtered_count, "filter_enabled": False}
+    return {
+        "seen": seen_count + filtered_count,
+        "saved": saved_count,
+        "existing": skipped_count,
+        "filtered": filtered_count,
+        "filter_enabled": not source.get("single_post", False),
+    }

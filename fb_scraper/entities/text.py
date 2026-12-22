@@ -1,21 +1,88 @@
 """Các hàm xử lý dòng văn bản và định danh cá nhân/nhóm."""
+
 import re
 from urllib.parse import parse_qs, urlparse
 
 UI_LINES = {
-    "xem thêm", "see more", "theo dõi", "follow", "tìm kiếm", "search", "chia sẻ", "share",
-    "thêm bạn bè", "add friend", "nhắn tin", "message", "tham gia nhóm", "join group", "·",
+    "xem thêm",
+    "see more",
+    "theo dõi",
+    "follow",
+    "tìm kiếm",
+    "search",
+    "chia sẻ",
+    "share",
+    "thêm bạn bè",
+    "add friend",
+    "nhắn tin",
+    "message",
+    "tham gia nhóm",
+    "join group",
+    "·",
 }
 SECTION_LABELS = {
-    "thông tin cá nhân", "personal details", "cộng đồng", "community", "công việc", "work",
-    "giáo dục", "education", "học vấn", "trình độ học vấn", "bài viết", "posts", "giới thiệu", "about",
-    "tiểu sử", "bio", "intro", "reels", "ảnh", "photos", "bạn bè", "friends", "videos", "video",
-    "giới thiệu về nhóm này", "about this group", "công khai", "public", "riêng tư", "private",
-    "hiển thị", "visible", "ẩn", "hidden", "lịch sử", "history", "thành viên", "members",
-    "hoạt động", "activity", "quy tắc nhóm", "group rules", "quy tắc", "rules",
-    "thảo luận", "discussion", "sự kiện", "events", "file phương tiện", "media", "file", "files",
-    "hạng mục", "categories", "category", "thông tin pháp lý và quyền riêng tư", "privacy and legal info",
-    "đại học", "college", "university", "trường trung học", "high school",
+    "thông tin cá nhân",
+    "personal details",
+    "cộng đồng",
+    "community",
+    "công việc",
+    "work",
+    "giáo dục",
+    "education",
+    "học vấn",
+    "trình độ học vấn",
+    "bài viết",
+    "posts",
+    "giới thiệu",
+    "about",
+    "tiểu sử",
+    "bio",
+    "intro",
+    "reels",
+    "ảnh",
+    "photos",
+    "bạn bè",
+    "friends",
+    "videos",
+    "video",
+    "giới thiệu về nhóm này",
+    "about this group",
+    "công khai",
+    "public",
+    "riêng tư",
+    "private",
+    "hiển thị",
+    "visible",
+    "ẩn",
+    "hidden",
+    "lịch sử",
+    "history",
+    "thành viên",
+    "members",
+    "hoạt động",
+    "activity",
+    "quy tắc nhóm",
+    "group rules",
+    "quy tắc",
+    "rules",
+    "thảo luận",
+    "discussion",
+    "sự kiện",
+    "events",
+    "file phương tiện",
+    "media",
+    "file",
+    "files",
+    "hạng mục",
+    "categories",
+    "category",
+    "thông tin pháp lý và quyền riêng tư",
+    "privacy and legal info",
+    "đại học",
+    "college",
+    "university",
+    "trường trung học",
+    "high school",
 }
 
 
@@ -60,7 +127,7 @@ def section_lines(lines, labels, headings=()):
             continue
 
         result = []
-        following_lines = lines[index + 1:]
+        following_lines = lines[index + 1 :]
 
         for value in following_lines:
             normalized_value = value.casefold()

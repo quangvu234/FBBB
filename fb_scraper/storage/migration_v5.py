@@ -9,6 +9,7 @@ chuẩn của SQLite (https://sqlite.org/lang_altertable.html#otheralter):
 3. Tạo lại index. Bên gọi chạy PRAGMA foreign_key_check trước khi commit.
 Toàn bộ chạy trong transaction của migration.upgrade(); lỗi sẽ rollback, file backup vẫn còn.
 """
+
 from fb_scraper.storage.schema import columns
 
 SOURCES_V5 = """CREATE TABLE sources_v5 (
@@ -30,16 +31,31 @@ SOURCE_INDEXES = (
 
 
 def sources_allow_dataset(db):
-    sql = db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='sources'").fetchone()
+    sql = db.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='sources'"
+    ).fetchone()
     return sql is not None and "'dataset'" in sql[0]
 
 
 def upgrade_v5(db):
     if sources_allow_dataset(db):
         return False
-    keep = [name for name in ("id", "source_type", "source_label", "source_ref", "created_at",
-                              "last_checked_at", "metadata", "monitor_enabled", "collection_status", "last_error")
-            if name in columns(db, "sources")]
+    keep = [
+        name
+        for name in (
+            "id",
+            "source_type",
+            "source_label",
+            "source_ref",
+            "created_at",
+            "last_checked_at",
+            "metadata",
+            "monitor_enabled",
+            "collection_status",
+            "last_error",
+        )
+        if name in columns(db, "sources")
+    ]
     before = db.execute("SELECT COUNT(*) FROM sources").fetchone()[0]
     if db.execute("PRAGMA foreign_keys").fetchone()[0]:
         raise RuntimeError("Phải tắt foreign_keys trước transaction khi dựng lại bảng sources.")

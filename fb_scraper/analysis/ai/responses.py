@@ -1,8 +1,7 @@
 """Chuẩn hóa phản hồi AI, chia đoạn có mã và đối chiếu bằng chứng."""
-import json
+
 import re
 import unicodedata
-
 
 # Không xóa chữ, dấu tiếng Việt, chữ số, dấu âm/dương hoặc dấu câu trong bằng chứng.
 INVISIBLE_FORMATTING = {"\u200b", "\u2060", "\ufeff"}
@@ -52,7 +51,7 @@ def source_quote(quote, text):
         begins = found == 0 or spans[found - 1] != spans[found]
         ends = stop == len(spans) or spans[stop - 1] != spans[stop]
         if begins and ends:
-            return text[spans[found][0]:spans[stop - 1][1]]
+            return text[spans[found][0] : spans[stop - 1][1]]
         offset = found + 1
 
 
@@ -77,8 +76,13 @@ def catalog(segments):
                         end = boundary + 1
             quote = text[start:end].strip()
             if quote:
-                result.append({"quote_id": f"e{len(result) + 1}",
-                               "source_id": segment["source_id"], "quote": quote})
+                result.append(
+                    {
+                        "quote_id": f"e{len(result) + 1}",
+                        "source_id": segment["source_id"],
+                        "quote": quote,
+                    }
+                )
             start = end
     return result
 
@@ -87,45 +91,19 @@ def wire_segments(segments, quotes):
     """Gửi toàn bộ văn bản một lần dưới dạng đoạn có mã, giữ thứ tự nguồn/đoạn."""
     grouped = {}
     for item in quotes:
-        grouped.setdefault(item["source_id"], []).append({"quote_id": item["quote_id"], "text": item["quote"]})
-    return [{"source_id": segment["source_id"], "excerpts": grouped[segment["source_id"]]}
-            for segment in segments if segment["source_id"] in grouped]
+        grouped.setdefault(item["source_id"], []).append(
+            {"quote_id": item["quote_id"], "text": item["quote"]}
+        )
+    return [
+        {"source_id": segment["source_id"], "excerpts": grouped[segment["source_id"]]}
+        for segment in segments
+        if segment["source_id"] in grouped
+    ]
 
 
-def normalize(raw, segments, quotes):
+def normalize(raw):
+    """Bỏ khung Markdown nếu có. Mọi trường JSON do hợp đồng hiện hành kiểm tra."""
     if not isinstance(raw, str):
         return raw, []
-    changes = []
-    stripped = raw.strip()
-    fence = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", stripped, re.IGNORECASE)
-    if fence:
-        stripped = fence[1]
-        changes.append("json_fence")
-    try:
-        value = json.loads(stripped)
-    except (ValueError, RecursionError):
-        return raw, []
-    if not isinstance(value, dict):
-        return raw, []
-    allowed = {"intent": {"news", "opinion", "quotation", "satire", "call_to_action", "other", "mixed_unknown"},
-               "suggested_label": {"needs_verification", "no_claims", "insufficient_data"}}
-    for key, options in allowed.items():
-        item = value.get(key)
-        if isinstance(item, str) and item.strip().lower() in options and item != item.strip().lower():
-            value[key] = item.strip().lower()
-            changes.append(key + "_format")
-    sources = {item["source_id"] for item in segments}
-    identities = {item["quote_id"] for item in quotes}
-    for field in ("evidence", "claims"):
-        if not isinstance(value.get(field), list):
-            continue
-        for item in value[field]:
-            if not isinstance(item, dict):
-                continue
-            for key, options in (("source_id", sources), ("quote_id", identities)):
-                original = item.get(key)
-                canonical = original.strip().lower() if isinstance(original, str) else None
-                if canonical in options and canonical != original:
-                    item[key] = canonical
-                    changes.append(key + "_format")
-    return (json.dumps(value, ensure_ascii=False), list(dict.fromkeys(changes))) if changes else (raw, [])
+    fence = re.fullmatch(r"```(?:json)?\s*([\s\S]*?)\s*```", raw.strip(), re.IGNORECASE)
+    return (fence[1], ["json_fence"]) if fence else (raw, [])

@@ -1,4 +1,5 @@
 """Tìm Chrome, mở hồ sơ cố định và chờ cổng điều khiển sẵn sàng."""
+
 import http.client
 import json
 import os
@@ -9,8 +10,11 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from fb_scraper.browser.settings import (
-    chrome_user_data_dir, connection_help, local_cdp_url,
-    profile_directory, use_local_browser,
+    chrome_user_data_dir,
+    connection_help,
+    local_cdp_url,
+    profile_directory,
+    use_local_browser,
 )
 
 
@@ -30,14 +34,18 @@ def find_chrome():
             if not install_folder:
                 continue
 
-            executable_path = Path(install_folder) / "Google" / "Chrome" / "Application" / "chrome.exe"
+            executable_path = (
+                Path(install_folder) / "Google" / "Chrome" / "Application" / "chrome.exe"
+            )
             candidate_paths.append(executable_path)
 
     for candidate_path in candidate_paths:
         if candidate_path.is_file():
             return candidate_path
 
-    raise RuntimeError("Không tìm thấy Google Chrome. Hãy đặt CHROME_EXECUTABLE đến chrome.exe đã cài.")
+    raise RuntimeError(
+        "Không tìm thấy Google Chrome. Hãy đặt CHROME_EXECUTABLE đến chrome.exe đã cài."
+    )
 
 
 def _debugging_ready(url):
@@ -90,7 +98,9 @@ def _local_profile_path():
         personal_profile_path = personal_profile_path.resolve()
 
         if user_data_path == personal_profile_path:
-            raise ValueError("Hồ sơ automation phải dùng thư mục riêng, ví dụ CHROME_USER_DATA_DIR=fb_profile.")
+            raise ValueError(
+                "Hồ sơ automation phải dùng thư mục riêng, ví dụ CHROME_USER_DATA_DIR=fb_profile."
+            )
 
     # Hàm này cũng kiểm tra tên thư mục hồ sơ có hợp lệ hay không.
     profile_directory()
@@ -124,11 +134,15 @@ def ensure_local_chrome(timeout=20):
         return url
 
     if _port_open(url):
-        raise RuntimeError("Cổng CDP đang bị ứng dụng khác sử dụng. Đổi BROWSER_CDP_URL sang cổng loopback khác.")
+        raise RuntimeError(
+            "Cổng CDP đang bị ứng dụng khác sử dụng. Đổi BROWSER_CDP_URL sang cổng loopback khác."
+        )
 
     command = local_launch_arguments()
     command.append("https://www.facebook.com/")
-    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
 
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -152,9 +166,16 @@ def open_chrome():
         if already_running:
             command = local_launch_arguments()
             command.append("https://www.facebook.com/")
-            subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.Popen(
+                command,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
 
-        print("Đăng nhập Facebook trong cửa sổ này khi cần. Không cần đăng nhập Google hoặc bấm Allow.")
+        print(
+            "Đăng nhập Facebook trong cửa sổ này khi cần. Không cần đăng nhập Google hoặc bấm Allow."
+        )
         return
 
     executable = find_chrome()
@@ -163,7 +184,9 @@ def open_chrome():
     profile_path = user_data_path / profile
 
     if not profile_path.is_dir():
-        raise RuntimeError(f"Không tìm thấy hồ sơ {profile_path}; kiểm tra cấu hình trước khi mở Chrome.")
+        raise RuntimeError(
+            f"Không tìm thấy hồ sơ {profile_path}; kiểm tra cấu hình trước khi mở Chrome."
+        )
 
     command = [
         str(executable),
@@ -171,5 +194,7 @@ def open_chrome():
         f"--profile-directory={profile}",
         "chrome://inspect/#remote-debugging",
     ]
-    subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+    )
     print(f"Đã yêu cầu mở Chrome {profile}. Bật Remote debugging, giữ Chrome mở và chạy collector.")

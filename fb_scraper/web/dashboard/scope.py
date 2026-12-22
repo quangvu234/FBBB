@@ -1,8 +1,8 @@
 """Khoảng ngày thu thập và nguồn dùng chung giữa Dashboard và hàng đợi duyệt."""
+
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
-import re
-
 
 VN = timezone(timedelta(hours=7))
 POST_DAY = "date(p.collected_at,'+7 hours')"
@@ -23,19 +23,27 @@ class Scope:
         start = end = ""
         if period in {"7", "30"}:
             today = datetime.now(VN).date()
-            start = (today - timedelta(days=int(period)-1)).isoformat()
+            start = (today - timedelta(days=int(period) - 1)).isoformat()
             end = today.isoformat()
         elif period == "custom":
             start, end = first("from"), first("to")
             try:
-                if date.fromisoformat(start).isoformat() != start or date.fromisoformat(end).isoformat() != end or start > end:
+                if (
+                    date.fromisoformat(start).isoformat() != start
+                    or date.fromisoformat(end).isoformat() != end
+                    or start > end
+                ):
                     raise ValueError
             except ValueError:
                 raise ValueError("Chọn ngày bắt đầu và ngày kết thúc hợp lệ.") from None
         elif period != "all":
             raise ValueError("Khoảng thời gian không hợp lệ.")
         origin = first("origin")
-        if origin and not (re.fullmatch(r"s:[1-9][0-9]{0,17}", origin) or origin.startswith("kw:") and len(origin) > 3):
+        if origin and not (
+            re.fullmatch(r"s:[1-9][0-9]{0,17}", origin)
+            or origin.startswith("kw:")
+            and len(origin) > 3
+        ):
             raise ValueError("Nguồn không hợp lệ.")
         return cls(start, end, origin)
 
@@ -45,7 +53,9 @@ class Scope:
     def posts(self):
         clause, values = self.dates(POST_DAY)
         if self.origin.startswith("kw:"):
-            clause += " AND EXISTS (SELECT 1 FROM post_hits h WHERE h.post_id=p.id AND h.discovery_key=?)"
+            clause += (
+                " AND EXISTS (SELECT 1 FROM post_hits h WHERE h.post_id=p.id AND h.discovery_key=?)"
+            )
             values.append(self.origin)
         elif self.origin:
             source_id = int(self.origin[2:])
@@ -70,12 +80,14 @@ def timeline(days, scope):
         unit, width = "month", 1
     else:
         unit, width = "year", max(1, (end.year - start.year + 31) // 31)
+
     def index(day):
         if unit == "month":
             return 12 * (day.year - start.year) + day.month - start.month
         if unit == "year":
             return (day.year - start.year) // width
         return (day - start).days // width
+
     def beginning(i):
         if unit == "month":
             year, month = divmod(start.year * 12 + start.month - 1 + i, 12)
@@ -83,10 +95,16 @@ def timeline(days, scope):
         if unit == "year":
             return date(start.year + width * i, 1, 1)
         return start + timedelta(days=width * i)
+
     size = index(end) + 1
-    buckets = [{"from": max(start, beginning(i)).isoformat(),
-                "to": (beginning(i+1) - timedelta(days=1) if i+1 < size else end).isoformat(),
-                "posts": 0} for i in range(size)]
+    buckets = [
+        {
+            "from": max(start, beginning(i)).isoformat(),
+            "to": (beginning(i + 1) - timedelta(days=1) if i + 1 < size else end).isoformat(),
+            "posts": 0,
+        }
+        for i in range(size)
+    ]
     for day in known:
         buckets[index(date.fromisoformat(day))]["posts"] += days[day]
     return unit, buckets

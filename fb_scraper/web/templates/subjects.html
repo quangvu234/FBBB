@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Đối tượng · FBCollector</title>
+    <script>
+      try {
+        document.documentElement.dataset.theme = localStorage.getItem('fbc-theme') || 'light';
+      } catch {}
+    </script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/material.css" />
+    <link rel="stylesheet" href="/components.css" />
+    <link rel="stylesheet" href="/workspaces.css" />
+    <link rel="stylesheet" href="/subjects.css" />
+    <script type="module" src="/subjects.js"></script>
+  </head>
+  <body>
+    <aside id="app-sidebar" class="sidebar"></aside>
+    <main class="subjects">
+      <header class="page-header">
+        <h1>Đối tượng</h1>
+        <button type="button" class="secondary-button" id="add" aria-controls="subject-form" aria-expanded="false">
+          <span data-icon="plus"></span> Thêm bằng URL
+        </button>
+      </header>
+      <p class="hint">Khi tìm kiếm hoặc lướt qua nguồn khác, hệ thống bỏ qua bài của đối tượng đã xác minh.
+        Chọn <strong>Thu thập riêng</strong> để lấy bài trực tiếp mà vẫn giữ nhãn.</p>
+      <form id="subject-form" class="panel" hidden>
+        <label>Đường dẫn Facebook
+          <input name="url" placeholder="https://www.facebook.com/…" required maxlength="2048" />
+        </label>
+        <label>Tên hiển thị
+          <input name="name" placeholder="Không bắt buộc" maxlength="200" />
+        </label>
+        <label>Xác minh
+          <select name="status" required>
+            <option value="">Chọn nhãn</option>
+            <option value="safe">An toàn</option>
+            <option value="dangerous">Nguy hiểm</option>
+          </select>
+        </label>
+        <button type="submit" class="primary-button" disabled>Lưu</button>
+      </form>
+      <div id="connection-error" class="alert" role="alert" hidden></div>
+      <div class="subject-tools">
+        <input id="search" type="search" placeholder="Tìm theo tên, ID hoặc URL" aria-label="Tìm đối tượng" />
+        <select id="filter" aria-label="Lọc theo xác minh">
+          <option value="">Tất cả trạng thái</option>
+          <option value="unverified">Chưa xác minh</option>
+          <option value="safe">An toàn</option>
+          <option value="dangerous">Nguy hiểm</option>
+        </select>
+        <select id="sort" aria-label="Sắp xếp đối tượng">
+          <option value="verified_desc">Xác minh gần nhất</option>
+          <option value="alerts_desc">Nhiều bài cảnh báo nhất</option>
+          <option value="alerts_asc">Ít bài cảnh báo nhất</option>
+        </select>
+        <a id="show-all" class="text-button" hidden href="/subjects">Xem tất cả đối tượng</a>
+      </div>
+      <section class="panel subject-list">
+        <header class="section-head">
+          <h2 id="list-title">Danh sách đối tượng</h2>
+          <span id="total" role="status">Đang tải…</span>
+        </header>
+        <div id="rows"></div>
+        <footer>
+          <nav id="subject-pages" aria-label="Phân trang đối tượng"></nav>
+        </footer>
+      </section>
+    </main>
+    <div id="toast" class="toast" role="status" hidden></div>
+  </body>
+</html>

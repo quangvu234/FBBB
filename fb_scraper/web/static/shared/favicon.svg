@@ -1,1 +1,15 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 44"><path fill="#5c79e8" d="M20 1 38 11v21L20 43 2 32V11Z"/><path fill="#7599ff" d="m20 1 18 10-18 11L2 11Z"/><path fill="#3349b3" d="M20 22v21L2 32V11Z"/><path fill="#e7edff" d="m20 13 8 5v9l-8 5-8-5v-9Z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+  <title>FBCollector</title>
+  <defs>
+    <linearGradient id="cover" x1="0" y1="0" x2="0.8" y2="1">
+      <stop stop-color="#3978ff"/>
+      <stop offset="1" stop-color="#3940bc"/>
+    </linearGradient>
+  </defs>
+  <rect x="9" y="1" width="30" height="31" rx="8" fill="#44c4ef"/>
+  <rect x="5" y="5" width="30" height="31" rx="8" fill="#809cff"/>
+  <rect x="1" y="9" width="30" height="30" rx="8" fill="url(#cover)"/>
+  <path d="M11 32V17h11M11 24h8" fill="none" stroke="#fff"
+        stroke-linecap="round" stroke-linejoin="round" stroke-width="4.2"/>
+  <circle cx="22" cy="31" r="2.5" fill="#74eaff"/>
+</svg>

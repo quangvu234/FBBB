@@ -1,13 +1,23 @@
 """Điều khiển chế độ hiển thị và vùng cuộn bình luận, chỉ dùng thao tác đọc."""
+
 import re
 
-from fb_scraper.posts.comment_reader import EXTRACT_COMMENTS_JS
 from fb_scraper.common.content import COMMENT_LABEL_JS
+from fb_scraper.posts.comment_reader import EXTRACT_COMMENTS_JS
 
-SORT_RE = re.compile(r"^(?:Phù hợp nhất|Liên quan nhất|Most relevant|Top comments|Mới nhất|Newest|Tất cả bình luận|All comments)$", re.I)
+SORT_RE = re.compile(
+    r"^(?:Phù hợp nhất|Liên quan nhất|Most relevant|Top comments|Mới nhất|Newest|Tất cả bình luận|All comments)$",
+    re.I,
+)
 ALL_RE = re.compile(r"^\s*(?:Tất cả bình luận|All comments)\s*$", re.I)
-UNAVAILABLE_RE = re.compile(r"Bạn hiện không xem được nội dung này|This content isn't available|This content is not available|Nội dung này hiện không có sẵn", re.I)
-EMPTY_RE = re.compile(r"Chưa có bình luận|Chưa có ai bình luận|Hãy là người đầu tiên bình luận|No comments yet|Be the first to comment", re.I)
+UNAVAILABLE_RE = re.compile(
+    r"Bạn hiện không xem được nội dung này|This content isn't available|This content is not available|Nội dung này hiện không có sẵn",
+    re.I,
+)
+EMPTY_RE = re.compile(
+    r"Chưa có bình luận|Chưa có ai bình luận|Hãy là người đầu tiên bình luận|No comments yet|Be the first to comment",
+    re.I,
+)
 
 VISIBLE_JS = r"""node => Boolean(node.getClientRects().length) &&
   !node.closest('[aria-hidden="true"], [inert]') &&
@@ -64,7 +74,9 @@ async def select_all_comments(page):
                 return True
             await button.click(timeout=3000)
             opened = True
-            options = page.get_by_role("menuitem").filter(has_text=re.compile(r"^\s*(?:Tất cả bình luận|All comments)", re.I))
+            options = page.get_by_role("menuitem").filter(
+                has_text=re.compile(r"^\s*(?:Tất cả bình luận|All comments)", re.I)
+            )
             if await options.count():
                 await options.first.click(timeout=3000)
                 return True
@@ -94,8 +106,12 @@ async def wait_for_comments(page):
 
 async def wait_for_more(page, comments):
     try:
-        await page.wait_for_function(MORE_JS, arg=[item["comment_id"] for item in comments if item["comment_id"]],
-                                     timeout=1800, polling=250)
+        await page.wait_for_function(
+            MORE_JS,
+            arg=[item["comment_id"] for item in comments if item["comment_id"]],
+            timeout=1800,
+            polling=250,
+        )
     except Exception:
         pass
 

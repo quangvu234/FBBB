@@ -1,12 +1,13 @@
 """Đọc trang chính và mục Giới thiệu trong một tab Chrome."""
+
 import asyncio
 import re
 from urllib.parse import parse_qs, urlparse
 
 from fb_scraper.common.logs import get_logger
 from fb_scraper.common.page_actions import open_page
-from fb_scraper.entities.parser import parse_entity
 from fb_scraper.common.urls import canonical_entity_url, entity_about_url, is_login_url
+from fb_scraper.entities.parser import parse_entity
 
 log = get_logger(__name__)
 
@@ -26,7 +27,10 @@ EXTRACT_ENTITY_JS = r"""() => {
       .map(el => el.innerText.trim()) : [],
     name: main ? [...main.querySelectorAll('h1')]
       .find(el => visible(el) && !el.closest('[role="article"], [role="feed"]'))?.innerText.trim() || '' : '',
-    unavailable: /Bạn hiện không xem được nội dung này|This content isn't available|This content is not available|Nội dung này hiện không có sẵn/i.test(document.body.innerText),
+    unavailable:
+      /Bạn hiện không xem được nội dung này|This content isn't available|This content is not available|Nội dung này hiện không có sẵn/i.test(
+        document.body.innerText
+      ),
     login_required: !main && /Đăng nhập|Log in/i.test(document.body.innerText),
   };
 }"""
@@ -81,9 +85,9 @@ async def scrape_entity(page, url, kind, *, minimal=False):
 
     snapshots = [first_snapshot]
     partial = False
-    if minimal and kind == 'group':
+    if minimal and kind == "group":
         preliminary = parse_entity(resolved_url, kind, snapshots, source_url=url)
-        if preliminary.get('privacy') in {'public', 'private'}:
+        if preliminary.get("privacy") in {"public", "private"}:
             return preliminary
 
     try:
@@ -98,8 +102,14 @@ async def scrape_entity(page, url, kind, *, minimal=False):
         if can_read_profile_tabs:
             tabs_to_read = (
                 (("work",), r"^(?:Công việc|Work|Công việc và học vấn|Work and education)$"),
-                (("education",), r"^(?:Trình độ học vấn|Học vấn|Education|Công việc và học vấn|Work and education)$"),
-                (("current_city", "hometown"), r"^(?:Thông tin cá nhân|Personal details|Nơi từng sống|Places lived)$"),
+                (
+                    ("education",),
+                    r"^(?:Trình độ học vấn|Học vấn|Education|Công việc và học vấn|Work and education)$",
+                ),
+                (
+                    ("current_city", "hometown"),
+                    r"^(?:Thông tin cá nhân|Personal details|Nơi từng sống|Places lived)$",
+                ),
             )
 
             for fields, label_pattern in tabs_to_read:

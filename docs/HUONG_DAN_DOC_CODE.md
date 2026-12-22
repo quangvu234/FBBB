@@ -248,17 +248,11 @@ Trong phần nhóm, `_read_group_fields()` dùng `if/else` để chọn số th�
 - `fb_scraper.search.reader.iter_keyword_results()` đọc và cuộn trang tìm kiếm,
   trả từng URL cho `fb_scraper.search.collector.main()` lưu nhật ký.
 
-## 9. Kiểm tra sau khi tự sửa code
+## 9. Kiểm tra sau khi sửa mã
 
-Chạy từ thư mục gốc dự án.
-
-```powershell
-.\.venv\Scripts\python.exe -B -m unittest discover -s .\tests -t . -p "test_*.py" -v
-```
-
-Các file `test_*.py` dùng browser giả và DB tạm để kiểm tra lỗi. Những class
-như `AsyncMock` thuộc công cụ kiểm thử; có thể học riêng sau khi đã hiểu luồng
-chính của chương trình.
+Khởi động ứng dụng bằng `start_ui.cmd`. Kiểm tra trạng thái trong **Công việc**.
+Xem trước dữ liệu ở **Phân tích** để kiểm tra đầu vào mà không gọi model.
+Khi thay đổi schema, kiểm tra trên bản sao SQLite trước khi mở DB chính.
 
 ## 10. Chia file theo trách nhiệm
 
@@ -318,7 +312,7 @@ tách file. Dùng `--limit N` để đổi ngưỡng hoặc thêm `--strict` khi
 - `fb_scraper/search/`: tìm URL theo từ khóa.
 - `fb_scraper/storage/`: thao tác SQLite và xuất JSON/JSONL.
 - `fb_scraper/common/`: models, URL, số, OCR, thao tác trang, đường dẫn và khởi động dùng chung.
-- `tests/`: kiểm thử; `scripts/`: công cụ hỗ trợ; `docs/`: tài liệu.
+- `scripts/` chứa công cụ hỗ trợ và `docs/` chứa tài liệu.
 
 Trong `from fb_scraper.posts.pipeline import collect_source_posts`, mỗi dấu
 chấm tương ứng với một cấp thư mục; `pipeline` là tên file bỏ đuôi `.py`.
@@ -329,55 +323,7 @@ Dùng `python main.py posts` từ thư mục có `main.py`, hoặc dùng đườ
 đến `main.py` như ví dụ ở đầu tài liệu. Python sẽ tìm được package mà không
 cần sửa `sys.path` hay cấu hình thêm `PYTHONPATH`.
 
-## 12. Bản đồ mã nguồn hiện tại
+## 12. Bản đồ mã nguồn
 
-| Nhóm | Nơi đọc đầu tiên | Trách nhiệm |
-| --- | --- | --- |
-| CLI | `main.py` | Chọn lệnh và nạp cấu hình dùng chung |
-| Chrome | `browser/connection.py`, `browser/launcher.py` | Kết nối đúng hồ sơ; relay chỉ quản lý tab của collector |
-| Thu thập DOM | `posts/collector.py`, `posts/pipeline.py` | Đọc bài, lưu dần, bổ sung bình luận và ảnh |
-| Thu thập AI | `browser_use/collector.py`, `browser_use/runtime.py` | Khởi tạo Agent, giới hạn hành động và dùng chung pipeline lưu bài |
-| Hồ sơ và tìm nguồn | `entities/collector.py`, `search/collector.py` | Đọc cá nhân/Trang/nhóm và tìm URL nguồn |
-| OCR | `ocr/service.py`, `common/ocr.py` | Xử lý ảnh đã lưu và bọc engine EasyOCR |
-| AI phân tích | `analysis/ai/service.py` → `client.py` → `contracts.py` | Chuẩn bị đầu vào, gọi gateway và kiểm chứng kết quả/bằng chứng |
-| Xác nhận AI | `storage/ai_reviews.py`, `web/static/ai/ai-result.js` | Con người xác nhận đúng/sai, lưu riêng theo từng lần phân tích và giữ lịch sử |
-| Lưu trữ | `storage/database.py`, các file `*_store.py` | Ghi từng loại bản ghi; schema và migration quản lý riêng |
-| HTTP | `web/server.py` | Kiểm tra Host/token, định tuyến và trả phản hồi |
-| API phân tích | `web/api/analysis.py`, `ai.py`, `research.py` | Endpoint FreeLLMAPI, đầu vào và truy vết |
-| Lượt thu thập web | `web/collection/jobs.py` → `worker.py` | Khởi động worker, đọc tiến độ, dừng và giải phóng tài nguyên |
-| Phân tích sau crawl | `web/collection/analysis.py` | Phân tích AI cho các bài thuộc lượt đang chạy |
-| Dashboard | `web/dashboard/service.py`, `scope.py`, `assessments.py` | Thống kê chỉ đọc và áp dụng cùng phạm vi lọc |
-
-Các đường dẫn trong bảng đều tính từ `fb_scraper/`.
-
-Các helper cùng trách nhiệm đã được gom lại:
-
-- `analysis/ai/responses.py`: danh mục đoạn có mã, đối chiếu bằng chứng và chuẩn hóa JSON.
-- `analysis/ai/config.py`: cấu hình và bảo vệ key; `batch.py`: hàng đợi cùng cách lưu tiến độ.
-- `browser_use/extraction.py`: DOM, permalink, card bài viết và kiểm chứng nội dung.
-- `browser_use/startup.py`: chờ trang và kết nối SDK; `model.py`: prompt, schema hành động và ngân sách yêu cầu.
-- `browser_use/capture.py`: xác minh nguồn công khai và đọc bài sau điều hướng.
-- `browser/relay.py`: relay CDP cùng danh sách tab thuộc worker.
-- `common/content.py`: nhãn bình luận cho cả Python/JavaScript cùng xử lý nội dung đầy đủ.
-
-Giao diện được chia thành hai phần:
-
-- `web/templates/`: HTML các trang chính; `workspace.html` là khung dùng chung cho Phân tích và các trang quản lý dữ liệu. `analysis/` chứa nội dung được ánh xạ vào đúng module qua `web/analysis_pages.py`.
-- `web/static/`: JS/CSS chia thành `shared`, `collect`, `posts`, `analysis`, `ai`,
-  `dashboard`, `history`. `analysis/analysis-ui.js` chứa định dạng ngày,
-  điều hướng kết quả và hàm xử lý lỗi dùng chung.
-
-`web/assets.py` ánh xạ URL công khai sang file. Do đó chuyển file giữa các nhóm
-không buộc đổi URL trang hay bookmark. Sau khi thêm tài nguyên, chạy kiểm thử
-`tests.test_web_assets` để kiểm tra các trang và toàn bộ import JavaScript qua HTTP.
-
-Các file schema/migration cũ vẫn có nơi gọi và được giữ để nâng cấp database cũ.
-Các lớp CSS `styles.css`, `redesign.css`, `material.css` vẫn được dùng theo thứ tự
-ghi trong HTML; xóa một lớp có thể thay đổi bố cục và trạng thái điều khiển.
-Tên bảng `groq_assessments` cùng các đường dẫn chuyển hướng Groq cũ là phần tương
-thích dữ liệu/bookmark, còn tích hợp AI thực tế nằm trong `analysis/ai/`.
-
-Module Phân tích chỉ giữ AI, tác giả/nơi đăng và thông tin liên hệ. Các trang trùng
-Tổng quan, Kết quả, Nhật ký đã được gộp vào Dashboard, Bài viết, Lịch sử.
-`analysis_pages.redirect()` giữ bookmark cũ; `posts/posts.js` dùng chung bộ lọc
-và chi tiết bài, gồm ID nội bộ, mã Facebook và phạm vi ngày/nguồn.
+Xem [các điểm vào và luồng xử lý](PROJECT_INVENTORY.md) và
+[schema hiện tại](DATABASE_SCHEMA.md).

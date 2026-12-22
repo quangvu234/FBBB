@@ -1,15 +1,22 @@
 """Kiểm tra permalink tường minh; không suy ra bài bị gỡ chỉ vì vắng trong feed."""
+
 from fb_scraper.common.page_actions import open_page
 from fb_scraper.common.urls import canonical_post_url, is_login_url
 from fb_scraper.storage.schema import now
 
-UNAVAILABLE_JS = r"""() => /Bạn hiện không xem được nội dung này|This content isn't available|This content is not available|Nội dung này hiện không có sẵn/i.test(document.body.innerText)"""
+UNAVAILABLE_JS = r"""() =>
+    /Bạn hiện không xem được nội dung này|This content isn't available|This content is not available|Nội dung này hiện không có sẵn/i.test(
+      document.body.innerText
+    )"""
 
 
 async def check_posts(db, post_key=None):
     from fb_scraper.browser.connection import browser_context
-    rows = db.execute("SELECT id,url FROM posts" + (" WHERE post_key=?" if post_key else "") + " ORDER BY id",
-                      (post_key,) if post_key else ()).fetchall()
+
+    rows = db.execute(
+        "SELECT id,url FROM posts" + (" WHERE post_key=?" if post_key else "") + " ORDER BY id",
+        (post_key,) if post_key else (),
+    ).fetchall()
     results = []
     async with browser_context() as context:
         page = await context.new_page()
@@ -29,10 +36,16 @@ async def check_posts(db, post_key=None):
                         elif response and response.status >= 400:
                             reason = f"http_{response.status}"
                         else:
-                            from fb_scraper.posts.reader import EXTRACT_JS
                             from fb_scraper.posts.parser import parse_article
-                            key = db.execute("SELECT post_key FROM posts WHERE id=?", (identity,)).fetchone()[0]
-                            found = [parse_article(raw, "availability") for raw in await page.evaluate(EXTRACT_JS)]
+                            from fb_scraper.posts.reader import EXTRACT_JS
+
+                            key = db.execute(
+                                "SELECT post_key FROM posts WHERE id=?", (identity,)
+                            ).fetchone()[0]
+                            found = [
+                                parse_article(raw, "availability")
+                                for raw in await page.evaluate(EXTRACT_JS)
+                            ]
                             if any(item and item["post_id"] == key for item in found):
                                 available, reason = True, "observed"
                             else:
@@ -40,8 +53,10 @@ async def check_posts(db, post_key=None):
                     except Exception as error:
                         reason = "error:" + type(error).__name__
                 with db:
-                    db.execute("UPDATE posts SET is_available=?,availability_checked_at=?,availability_reason=? WHERE id=?",
-                               (available, now(), reason, identity))
+                    db.execute(
+                        "UPDATE posts SET is_available=?,availability_checked_at=?,availability_reason=? WHERE id=?",
+                        (available, now(), reason, identity),
+                    )
                 results.append({"post_id": identity, "is_available": available, "reason": reason})
         finally:
             await page.close()

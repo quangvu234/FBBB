@@ -10,7 +10,7 @@ Từ khóa trong `analysis/store.py` chỉ dùng để tìm kiếm bài Facebook
 
 ## Luồng xử lý
 
-1. DOM hoặc Browser Use thu thập bài và lưu ngay vào SQLite.
+1. Playwright thu thập bài và lưu ngay vào SQLite.
 2. Pipeline bổ sung bình luận, ảnh và OCR theo lựa chọn.
 3. Nếu bật AI trên trang Thu thập, `web/collection/analysis.py` lấy các bài trong `post_hits` của lượt đó.
 4. `analysis/ai/inputs.py` chuẩn bị các đoạn có mã nguồn: nội dung bài, OCR ảnh bài,
@@ -60,7 +60,6 @@ Xác nhận được xuất trong `ai_reviews.jsonl` khi xuất snapshot dữ li
 4. Xem nhận định và bằng chứng trong `/posts`, chi tiết bài hoặc dashboard.
 
 Ô AI trên trang Thu thập được bật mặc định; có thể tắt để chỉ lưu dữ liệu.
-Browser Use vẫn cần model và token để điều hướng ngay cả khi tắt phân tích sau crawl.
 Nhập file hoặc xử lý OCR không tự gọi model. Mở lịch sử/kết quả không gọi model.
 Hàng đợi xử lý tuần tự, dùng cache và nghỉ giữa các yêu cầu để hạn chế tiêu token.
 Model/profile có thể chọn riêng cho mỗi lượt, không thay cấu hình chung.

@@ -1,10 +1,11 @@
 """Bản ghi chuẩn hóa để xuất; projection riêng cho collector và giao diện hiện có."""
+
 import json
 
-from fb_scraper.storage.schema import as_dict
-from fb_scraper.storage.source_store import get_source
 from fb_scraper.storage.comment_store import comment_rows, comment_view
 from fb_scraper.storage.media_store import media_rows
+from fb_scraper.storage.schema import as_dict
+from fb_scraper.storage.source_store import get_source
 
 
 def version_rows(db, post_id):
@@ -29,24 +30,34 @@ def post_record(db, key, *, comments=True, media=True, versions=True, media_hist
     if media:
         media_by_comment = {}
         if record["comments"]:
-            cursor = db.execute("SELECT m.* FROM media m JOIN comments c ON c.id=m.comment_id "
-                                "WHERE c.post_id=? ORDER BY m.position, m.id", (record["id"],))
+            cursor = db.execute(
+                "SELECT m.* FROM media m JOIN comments c ON c.id=m.comment_id "
+                "WHERE c.post_id=? ORDER BY m.position, m.id",
+                (record["id"],),
+            )
             for item in (as_dict(cursor, media_row) for media_row in cursor):
                 item["metadata"] = json.loads(item["metadata"] or "{}")
                 media_by_comment.setdefault(item["comment_id"], []).append(item)
         for comment in record["comments"]:
             comment["media"] = media_by_comment.get(comment["id"], [])
         record["media"] = media_rows(db, post_id=record["id"])
-        for item in record['media'] if media_history else ():
-            if item['media_type'] in {'audio', 'video'}:
-                cursor = db.execute('SELECT * FROM media_processing_runs WHERE media_id=? ORDER BY id', (item['id'],))
+        for item in record["media"] if media_history else ():
+            if item["media_type"] in {"audio", "video"}:
+                cursor = db.execute(
+                    "SELECT * FROM media_processing_runs WHERE media_id=? ORDER BY id",
+                    (item["id"],),
+                )
                 from fb_scraper.media.store import run_record
-                item['processing_runs'] = [run_record(cursor, row) for row in cursor]
-                cursor = db.execute('SELECT s.* FROM media_segments s JOIN media_processing_runs r ON r.id=s.run_id '
-                                    'WHERE r.media_id=? ORDER BY s.id', (item['id'],))
-                item['segments'] = [as_dict(cursor, row) for row in cursor]
-                for segment in item['segments']:
-                    segment['metadata'] = json.loads(segment['metadata'])
+
+                item["processing_runs"] = [run_record(cursor, row) for row in cursor]
+                cursor = db.execute(
+                    "SELECT s.* FROM media_segments s JOIN media_processing_runs r ON r.id=s.run_id "
+                    "WHERE r.media_id=? ORDER BY s.id",
+                    (item["id"],),
+                )
+                item["segments"] = [as_dict(cursor, row) for row in cursor]
+                for segment in item["segments"]:
+                    segment["metadata"] = json.loads(segment["metadata"])
     else:
         record["media"] = []
     record["versions"] = version_rows(db, record["id"]) if versions else []
@@ -59,29 +70,66 @@ def post_view(record):
     entity = source["metadata"].get("entity", {})
     pictures = [item for item in record["media"] if item["media_type"] in {"image", "gif"}]
     image_files = [item["file_path"] for item in pictures if item["file_path"]]
-    ocr = [item["metadata"].get("ocr", {"text": item["ocr_text"]}) for item in pictures if item["ocr_text"] is not None]
-    return {"id": record["id"], "source_id": record["source_id"], "post_key": record["post_key"],
-            "post_id": record["post_key"], "url": record["url"] or "", "source": metadata.get("source", ""),
-            "source_type": source["source_type"], "source_label": source["source_label"], "source_ref": source["source_ref"],
-            "author": record["author"] or "", "author_url": record["author_url"] or "",
-            "text": record["content"] or "", "content": record["content"] or "", "posted_at": record["posted_at"],
-            "posted_raw": record["posted_raw"], "likes": record["reaction_count"], "comments": record["comment_count"],
-            "shares": record["share_count"], "images": [item["media_url"] for item in pictures if item["media_url"]],
-            "image_files": image_files, "ocr": ocr, "links": metadata.get("links", []),
-            "top_comments": [comment_view(comment, comment.get("media", ())) for comment in record["comments"]],
-            "entity_type": metadata.get("entity_type") or entity.get("entity_type"),
-            "entity_id": metadata.get("entity_id") or entity.get("entity_id"),
-            "is_shared": bool(record["is_shared"]), "original_post_key": record["original_post_key"],
-            "is_sponsored": metadata.get("is_sponsored"),
-            "collected_at": record["collected_at"], "last_seen_at": record["last_seen_at"],
-            "source_record": source, "comment_records": record["comments"], "media": record["media"],
-            "versions": record.get("versions", []),
-            "comment_scan_version": metadata.get("comment_scan_version", 0),
-            "comments_reason": metadata.get("comment_scan_reason"),
-            "comments_requested_all": bool(metadata.get("comments_requested_all", False)),
-            **{key: record.get(key) for key in ("author_key", "comments_collected", "comments_requested",
-                "comments_status", "comments_last_scanned_at", "is_available", "availability_checked_at",
-                "availability_reason", "data_version")}}
+    ocr = [
+        item["metadata"].get("ocr", {"text": item["ocr_text"]})
+        for item in pictures
+        if item["ocr_text"] is not None
+    ]
+    return {
+        "id": record["id"],
+        "source_id": record["source_id"],
+        "post_key": record["post_key"],
+        "post_id": record["post_key"],
+        "url": record["url"] or "",
+        "source": metadata.get("source", ""),
+        "source_type": source["source_type"],
+        "source_label": source["source_label"],
+        "source_ref": source["source_ref"],
+        "author": record["author"] or "",
+        "author_url": record["author_url"] or "",
+        "text": record["content"] or "",
+        "content": record["content"] or "",
+        "posted_at": record["posted_at"],
+        "posted_raw": record["posted_raw"],
+        "likes": record["reaction_count"],
+        "comments": record["comment_count"],
+        "shares": record["share_count"],
+        "images": [item["media_url"] for item in pictures if item["media_url"]],
+        "image_files": image_files,
+        "ocr": ocr,
+        "links": metadata.get("links", []),
+        "top_comments": [
+            comment_view(comment, comment.get("media", ())) for comment in record["comments"]
+        ],
+        "entity_type": metadata.get("entity_type") or entity.get("entity_type"),
+        "entity_id": metadata.get("entity_id") or entity.get("entity_id"),
+        "is_shared": bool(record["is_shared"]),
+        "original_post_key": record["original_post_key"],
+        "is_sponsored": metadata.get("is_sponsored"),
+        "collected_at": record["collected_at"],
+        "last_seen_at": record["last_seen_at"],
+        "source_record": source,
+        "comment_records": record["comments"],
+        "media": record["media"],
+        "versions": record.get("versions", []),
+        "comment_scan_version": metadata.get("comment_scan_version", 0),
+        "comments_reason": metadata.get("comment_scan_reason"),
+        "comments_requested_all": bool(metadata.get("comments_requested_all", False)),
+        **{
+            key: record.get(key)
+            for key in (
+                "author_key",
+                "comments_collected",
+                "comments_requested",
+                "comments_status",
+                "comments_last_scanned_at",
+                "is_available",
+                "availability_checked_at",
+                "availability_reason",
+                "data_version",
+            )
+        },
+    }
 
 
 def load_post(db, key):

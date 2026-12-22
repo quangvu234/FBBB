@@ -13,12 +13,21 @@ class CollectorTargets:
     def request(self, message):
         method, params = message.get("method", ""), message.get("params", {})
         target, session = params.get("targetId"), message.get("sessionId")
-        blocked = (method in {"Browser.close", "Target.disposeBrowserContext", "Target.createBrowserContext"}
-                   or target is not None and target not in self.targets
-                   or session is not None and session not in self.sessions
-                   or method == "Target.detachFromTarget" and params.get("sessionId") not in self.sessions)
+        blocked = (
+            method
+            in {"Browser.close", "Target.disposeBrowserContext", "Target.createBrowserContext"}
+            or target is not None
+            and target not in self.targets
+            or session is not None
+            and session not in self.sessions
+            or method == "Target.detachFromTarget"
+            and params.get("sessionId") not in self.sessions
+        )
         if blocked:
-            response = {"id": message["id"], "error": {"code": -32000, "message": "Target is outside the collector connection"}}
+            response = {
+                "id": message["id"],
+                "error": {"code": -32000, "message": "Target is outside the collector connection"},
+            }
             if session:
                 response["sessionId"] = session
             return response
@@ -37,10 +46,14 @@ class CollectorTargets:
             target = result["targetId"]
             self.targets.add(target)
             self.created.add(target)
-        if method in {"Target.attachToTarget", "Target.attachToBrowserTarget"} and result.get("sessionId"):
+        if method in {"Target.attachToTarget", "Target.attachToBrowserTarget"} and result.get(
+            "sessionId"
+        ):
             self.sessions.add(result["sessionId"])
         if method == "Target.getTargets":
-            result["targetInfos"] = [t for t in result.get("targetInfos", []) if t["targetId"] in self.targets]
+            result["targetInfos"] = [
+                t for t in result.get("targetInfos", []) if t["targetId"] in self.targets
+            ]
         # Chrome gửi attachedToTarget trước response createTarget. Phải phát lại event
         # đó trước response để Playwright biết trang khi new_page() trả về.
         buffered, self.buffer = self.buffer, []
@@ -57,7 +70,11 @@ class CollectorTargets:
         method = message.get("method", "")
         # Playwright mở browser-session phụ để new_cdp_session(page). Event này
         # đến trước response attachToBrowserTarget, không phải một tab ngoài phạm vi.
-        if method == "Target.attachedToTarget" and info.get("type") == "browser" and "Target.attachToBrowserTarget" in self.pending.values():
+        if (
+            method == "Target.attachedToTarget"
+            and info.get("type") == "browser"
+            and "Target.attachToBrowserTarget" in self.pending.values()
+        ):
             self.sessions.add(params["sessionId"])
             return [message]
         if session is not None and session not in self.sessions:

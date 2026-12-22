@@ -1,4 +1,5 @@
 """Đọc cấu hình hồ sơ Chrome và xác định endpoint CDP."""
+
 import os
 import re
 import socket

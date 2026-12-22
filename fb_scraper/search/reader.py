@@ -1,4 +1,5 @@
 """Đọc và cuộn kết quả tìm kiếm; trả từng URL đã chuẩn hóa."""
+
 import asyncio
 import re
 from datetime import datetime, timezone
@@ -8,7 +9,6 @@ from playwright.async_api import TimeoutError as PlaywrightTimeoutError
 
 from fb_scraper.common.page_actions import open_page
 from fb_scraper.common.urls import canonical_entity_url, is_login_url
-
 
 # Đọc liên kết tên trong vùng kết quả, tránh nút thao tác, menu và liên kết trong phần mô tả.
 # Đây là chuỗi JavaScript được Chrome chạy qua page.evaluate().
@@ -24,8 +24,12 @@ EXTRACT_RESULTS_JS = r"""() => {
 }"""
 
 # Chờ liên kết mới xuất hiện sau khi cuộn, dùng cùng bộ đọc để không lệch selector.
-WAIT_RESULTS_JS = "previous => { const snapshot = (" + EXTRACT_RESULTS_JS + ")(); " + \
-    "const seen = new Set(previous); return snapshot.end || snapshot.links.some(link => !seen.has(link.href)); }"
+WAIT_RESULTS_JS = (
+    "previous => { const snapshot = ("
+    + EXTRACT_RESULTS_JS
+    + ")(); "
+    + "const seen = new Set(previous); return snapshot.end || snapshot.links.some(link => !seen.has(link.href)); }"
+)
 
 # Cuộn vùng chứa kết quả; hỗ trợ cả giao diện có thanh cuộn riêng và cuộn toàn trang.
 SCROLL_RESULTS_JS = r"""() => {
@@ -41,8 +45,20 @@ SCROLL_RESULTS_JS = r"""() => {
   window.scrollBy(0, 2000);
 }"""
 
-UI_NAMES = {"theo dõi", "follow", "thêm bạn bè", "add friend", "tham gia", "join",
-            "tham gia nhóm", "join group", "xem trang cá nhân", "view profile", "xem nhóm", "view group"}
+UI_NAMES = {
+    "theo dõi",
+    "follow",
+    "thêm bạn bè",
+    "add friend",
+    "tham gia",
+    "join",
+    "tham gia nhóm",
+    "join group",
+    "xem trang cá nhân",
+    "view profile",
+    "xem nhóm",
+    "view group",
+}
 
 
 # Tạo URL tìm kiếm đúng loại và giữ nguyên từ khóa có dấu/khoảng trắng trong tham số q.
@@ -102,7 +118,9 @@ async def iter_keyword_results(page, keyword, kind, max_results=20, max_scrolls=
     current_parameters = parse_qs(current_url.query)
 
     if is_login_url(page.url):
-        raise RuntimeError("Facebook yêu cầu đăng nhập/xác minh; hãy xử lý trên Chrome rồi chạy lại.")
+        raise RuntimeError(
+            "Facebook yêu cầu đăng nhập/xác minh; hãy xử lý trên Chrome rồi chạy lại."
+        )
 
     wrong_route = current_url.path.rstrip("/") != expected_url.path.rstrip("/")
     wrong_keyword = current_parameters.get("q") != [keyword]

@@ -1,0 +1,72 @@
+<section id="tab-sources" class="tab-panel">
+  <article class="panel card">
+    <header class="card-head">
+      <div>
+        <h2>Nguồn theo dõi</h2>
+        <p class="card-sub">Thêm URL Trang, nhóm hoặc hồ sơ Facebook bạn muốn thu thập.</p>
+      </div>
+    </header>
+    <form id="source-form" class="keyword-add">
+      <label class="field-stack">
+        URL Facebook
+        <input
+          name="url"
+          type="url"
+          required
+          placeholder="https://www.facebook.com/ten.trang"
+          aria-label="URL nguồn"
+        />
+      </label>
+      <label class="field-stack">
+        Loại nguồn
+        <select name="kind" aria-label="Loại">
+          <option value="auto">Tự nhận diện</option>
+          <option value="page">Trang</option>
+          <option value="profile">Cá nhân</option>
+          <option value="group">Nhóm</option>
+        </select>
+      </label>
+      <button class="secondary-button" type="submit">Thêm nguồn</button>
+    </form>
+    <section class="source-run-settings" aria-label="Thiết lập lượt thu thập">
+      <header class="card-head">
+        <h3>Thiết lập lượt thu thập</h3>
+        <button
+          id="open-crawl-config"
+          class="secondary-button"
+          type="button"
+          aria-haspopup="dialog"
+          aria-controls="crawl-config-dialog"
+        >
+          <span data-icon="settings"></span>
+          Cấu hình
+        </button>
+      </header>
+      {{summary}}
+      <div class="monitor-actions">
+        <button id="collect-monitored" class="primary-button" type="button" disabled>
+          <span data-icon="play"></span>
+          Thu thập nguồn theo dõi
+        </button>
+        <a href="/" class="text-button">Xem tiến trình</a>
+      </div>
+      {{schedule}}
+    </section>
+    <div class="table-wrap">
+      <table id="sources-table">
+        <thead>
+          <tr>
+            <th>Nguồn</th>
+            <th>Loại</th>
+            <th>Lần gần nhất</th>
+            <th>Trạng thái</th>
+            <th class="num">Bài</th>
+            <th class="num">Gắn cờ</th>
+            <th>Theo dõi</th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </article>
+</section>

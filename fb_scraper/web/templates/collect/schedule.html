@@ -1,0 +1,47 @@
+<section class="schedule-box" aria-labelledby="schedule-heading">
+  <header class="card-head">
+    <h3 id="schedule-heading">
+      <span data-icon="clock"></span>
+      Thu thập tự động
+    </h3>
+    <button
+      id="schedule-add"
+      class="secondary-button"
+      type="button"
+      aria-expanded="false"
+      aria-controls="schedule-form"
+    >
+      Đặt lịch
+    </button>
+  </header>
+  <form id="schedule-form" hidden>
+    <label class="field-stack">
+      <span id="schedule-label">Nguồn đang bật</span>
+      <select id="schedule-target" required></select>
+    </label>
+    <div class="schedule-fields">
+      <label class="field-stack">
+        Lặp lại sau
+        <input id="schedule-interval" type="number" required min="1" step="1" value="1" />
+      </label>
+      <label class="field-stack">
+        Đơn vị
+        <select id="schedule-unit">
+          <option value="1">Phút</option>
+          <option value="60" selected>Giờ</option>
+          <option value="1440">Ngày</option>
+        </select>
+      </label>
+    </div>
+    <p class="muted">
+      Lần đầu chạy sau khoảng thời gian đã chọn. Lịch lưu các tùy chọn ở phần Cấu hình bên trên. Khi
+      chọn Default, mỗi lượt sẽ dùng cấu hình API hiện hành cho từng loại nội dung.
+    </p>
+    <button id="schedule-save" class="primary-button" type="submit">Lưu lịch</button>
+  </form>
+  <p class="muted">
+    Giữ máy chủ FBCollector chạy. Có thể đóng tab này. Khi máy chủ bận, lịch sẽ chờ đến lượt.
+  </p>
+  <p id="schedule-error" class="form-error" role="alert" hidden></p>
+  <div id="schedule-list"></div>
+</section>

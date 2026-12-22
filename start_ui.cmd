@@ -8,4 +8,13 @@ if not exist ".venv\Scripts\python.exe" (
   exit /b 1
 )
 ".venv\Scripts\python.exe" -X utf8 -B main.py web --open %*
-if errorlevel 1 pause
+set "FBCOLLECTOR_EXIT_CODE=%ERRORLEVEL%"
+echo.
+if not "%FBCOLLECTOR_EXIT_CODE%"=="0" (
+  echo Launcher exited with error code %FBCOLLECTOR_EXIT_CODE%.
+) else (
+  echo Launcher finished. An existing FBCollector server may still be running.
+)
+echo This window will stay open until you press a key.
+pause
+exit /b %FBCOLLECTOR_EXIT_CODE%

@@ -1,12 +1,20 @@
 """Đổi số hiển thị trên Facebook (1,2K; 56.060; 3 triệu) thành số nguyên."""
+
 import re
 
 # Một số có thể kèm đơn vị rút gọn; nhóm 1 là toàn bộ số và đơn vị.
 NUMBER = r"(\d[\d.,]*\s*(?:triệu|nghìn|ngàn|million|thousand|tr|[kmn])?)"
 
 MULTIPLIERS = {
-    "k": 1000, "n": 1000, "nghìn": 1000, "ngàn": 1000, "thousand": 1000,
-    "m": 1000000, "tr": 1000000, "triệu": 1000000, "million": 1000000,
+    "k": 1000,
+    "n": 1000,
+    "nghìn": 1000,
+    "ngàn": 1000,
+    "thousand": 1000,
+    "m": 1000000,
+    "tr": 1000000,
+    "triệu": 1000000,
+    "million": 1000000,
 }
 
 

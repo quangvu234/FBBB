@@ -1,6 +1,6 @@
 """Nhãn bình luận/reply dùng chung và lựa chọn nội dung đầy đủ."""
-import re
 
+import re
 
 # Nguồn duy nhất cho nhãn aria-label của bình luận/reply; các bộ đọc Python và
 # JavaScript dùng lại chuỗi này để không nhận diện lệch nhau.
@@ -14,13 +14,17 @@ REPLY_LABEL_SOURCE = (
     r"(?:Phản hồi bình luận của .+? dưới tên|Reply to .+?'s comment by|Reply by|"
     r"Trả lời (?:bình luận của .+? dưới tên|của|dưới tên|bởi)|Phản hồi (?:của|dưới tên|bởi))"
 )
-COMMENT_LABEL_SOURCE = r"(?:Comment (?:by|from)|Bình luận (?:của|dưới tên|bởi)|" + REPLY_LABEL_SOURCE + ")"
+COMMENT_LABEL_SOURCE = (
+    r"(?:Comment (?:by|from)|Bình luận (?:của|dưới tên|bởi)|" + REPLY_LABEL_SOURCE + ")"
+)
 COMMENT_AUTHOR_SOURCE = (
     r"^\s*" + COMMENT_LABEL_SOURCE + r"\s+(.+?)(?:\s+(?:vào|lúc|at|on|cách đây)\s+.+)?$"
 )
 COMMENT_AUTHOR_RE = re.compile(COMMENT_AUTHOR_SOURCE, re.I)
 # Nhóm 1: tên người viết bình luận cha trong nhãn reply.
-REPLY_PARENT_SOURCE = r"^\s*(?:(?:Phản hồi|Trả lời) bình luận của (.+?) dưới tên|Reply to (.+?)'s comment by)\s"
+REPLY_PARENT_SOURCE = (
+    r"^\s*(?:(?:Phản hồi|Trả lời) bình luận của (.+?) dưới tên|Reply to (.+?)'s comment by)\s"
+)
 EXPAND_LABEL_SOURCE = r"^\s*(?:Xem thêm|See more)\s*[.…]*\s*$"
 EXPAND_LABEL_RE = re.compile(EXPAND_LABEL_SOURCE, re.I)
 COLLAPSED_TEXT_RE = re.compile(r"(?:Xem thêm|See more)\s*[.…]*\s*$", re.I)

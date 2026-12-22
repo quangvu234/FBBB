@@ -1,16 +1,21 @@
 """Điều phối thu thập thông tin và bài viết cá nhân/nhóm qua CLI."""
+
 import argparse
 import asyncio
 
-from fb_scraper.storage.crawl_store import ACTIVE_RUN, crawl_run, record_error, finish_source
-
 from fb_scraper.browser.connection import browser_context
-from fb_scraper.entities.reader import scrape_entity
 from fb_scraper.common.logs import get_logger
+from fb_scraper.common.models import ENTITY_MODELS, CollectionOptions
 from fb_scraper.common.urls import canonical_entity_url
-from fb_scraper.common.models import CollectionOptions, ENTITY_MODELS
+from fb_scraper.entities.reader import scrape_entity
 from fb_scraper.posts import pipeline as post_pipeline
 from fb_scraper.storage import database as storage
+from fb_scraper.storage.crawl_store import (
+    ACTIVE_RUN,
+    crawl_run,
+    finish_source,
+    record_error,
+)
 
 log = get_logger(__name__)
 
@@ -43,10 +48,16 @@ def post_source(entity, kind):
     if kind == "group" and entity["privacy"] != "public":
         print("  Chỉ thu thập bài viết của nhóm được xác định là Công khai.", flush=True)
         return None
-    return {"url": entity["url"], "name": f"{kind}:{entity['entity_id']}", "public_only": kind == "profile"}
+    return {
+        "url": entity["url"],
+        "name": f"{kind}:{entity['entity_id']}",
+        "public_only": kind == "profile",
+    }
 
 
-async def collect_entities(context, urls, kind, options=None, *, db, source_type=None, ocr_engine=None):
+async def collect_entities(
+    context, urls, kind, options=None, *, db, source_type=None, ocr_engine=None
+):
     """Đọc thông tin (và bài viết nếu được yêu cầu) của từng URL.
 
     Bên gọi mở db, xuất snapshot và đóng db; hàm này chỉ ghi vào db.
@@ -65,6 +76,7 @@ async def collect_entities(context, urls, kind, options=None, *, db, source_type
         known_post_ids = storage.known_ids(db)
         if options.ocr and ocr_engine is None:
             from fb_scraper.common.ocr import OCREngine
+
             ocr_engine = OCREngine(gpu=options.gpu)
 
     page = await context.new_page()
@@ -103,20 +115,34 @@ async def collect_entities(context, urls, kind, options=None, *, db, source_type
                 continue
 
             source = post_source(entity, kind)
+            source["requested_url"] = url
             if source:
                 entity_fields = {"entity_type": kind, "entity_id": entity["entity_id"]}
-                entity_fields.update(source_id=source_id, source_ref=entity["url"], source_label=entity["name"],
-                                     source_type="page" if entity.get("account_type") == "page" else kind)
+                entity_fields.update(
+                    source_id=source_id,
+                    source_ref=entity["url"],
+                    source_label=entity["name"],
+                    source_type="page" if entity.get("account_type") == "page" else kind,
+                )
                 try:
                     await post_pipeline.collect_source_posts(
-                        page, context, db, source, options, known_post_ids, ocr_engine,
+                        page,
+                        context,
+                        db,
+                        source,
+                        options,
+                        known_post_ids,
+                        ocr_engine,
                         post_fields=entity_fields,
                     )
                 except Exception as error:
                     record_error(url, error)
                     # Bài đã đọc được vẫn nằm trong SQLite; chuyển sang URL kế tiếp thay vì dừng cả lượt.
                     log.warning("Lỗi đọc bài viết của %s", url, exc_info=True)
-                    print(f"  Dừng đọc bài viết của nguồn này ({type(error).__name__}): {error}", flush=True)
+                    print(
+                        f"  Dừng đọc bài viết của nguồn này ({type(error).__name__}): {error}",
+                        flush=True,
+                    )
                 finish_source(url, not active or len(active.errors) == errors_before)
             else:
                 record_error(url, "group_not_public")
@@ -131,10 +157,24 @@ async def main(args):
     sources = validate_sources(args.urls, kind)
     db = storage.init_db()
     try:
-        with crawl_run(db, {"entrypoint": "entity", "sources": sources, "kind": kind, "options": options.model_dump()}):
+        with crawl_run(
+            db,
+            {
+                "entrypoint": "entity",
+                "sources": sources,
+                "kind": kind,
+                "options": options.model_dump(),
+            },
+        ):
             async with browser_context() as context:
-                await collect_entities(context, sources, kind, options, db=db,
-                                       source_type="page" if args.type == "page" else None)
+                await collect_entities(
+                    context,
+                    sources,
+                    kind,
+                    options,
+                    db=db,
+                    source_type="page" if args.type == "page" else None,
+                )
     finally:
         try:
             # Gồm sources.jsonl: thông tin cá nhân/Trang/nhóm vừa đọc.
@@ -144,15 +184,25 @@ async def main(args):
 
 
 def argument_parser():
-    parser = argparse.ArgumentParser(description="Thu thập thông tin và bài công khai của cá nhân/Trang/nhóm Facebook.")
+    parser = argparse.ArgumentParser(
+        description="Thu thập thông tin và bài công khai của cá nhân/Trang/nhóm Facebook."
+    )
     parser.add_argument("urls", nargs="+", metavar="URL")
     parser.add_argument("--type", choices=("profile", "page", "group"), required=True)
     parser.add_argument("--info-only", action="store_true")
     parser.add_argument("--max-posts", type=int, default=20)
-    parser.add_argument("--comments", dest="max_comments", type=int, default=0,
-                        help="số bình luận gốc cần lấy cho mỗi bài, kèm phản hồi")
-    parser.add_argument("--all-comments", action="store_true",
-                        help="lấy tất cả bình luận/phản hồi truy cập được, bỏ giới hạn --comments")
+    parser.add_argument(
+        "--comments",
+        dest="max_comments",
+        type=int,
+        default=0,
+        help="số bình luận gốc cần lấy cho mỗi bài, kèm phản hồi",
+    )
+    parser.add_argument(
+        "--all-comments",
+        action="store_true",
+        help="lấy tất cả bình luận/phản hồi truy cập được, bỏ giới hạn --comments",
+    )
     parser.add_argument("--ocr", action="store_true")
     parser.add_argument("--gpu", action="store_true")
     return parser

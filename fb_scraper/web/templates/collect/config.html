@@ -1,0 +1,132 @@
+<dialog
+  id="crawl-config-dialog"
+  class="crawl-config-dialog"
+  aria-labelledby="crawl-config-title"
+  aria-describedby="crawl-config-description"
+>
+  <form id="crawl-config-form" novalidate>
+    <header class="crawl-config-header">
+      <div>
+        <h2 id="crawl-config-title">Cấu hình thu thập</h2>
+        <p id="crawl-config-description" class="muted">
+          Chọn cách thu thập và xử lý nội dung cho lượt tiếp theo.
+        </p>
+      </div>
+      <button id="close-crawl-config" class="icon-button" type="button" aria-label="Đóng cấu hình">
+        <span data-icon="x"></span>
+      </button>
+    </header>
+    <div class="crawl-config-body">
+      <fieldset class="analysis-choice crawl-config-scope">
+        <legend>Phạm vi thu thập</legend>
+        <div id="source-mode-field">
+          <label class="field-label" for="source-mode">Loại nguồn</label>
+          <select id="source-mode" name="mode" aria-label="Loại nguồn">
+            <option value="auto">Tự nhận diện URL</option>
+            <option value="keyword">Từ khóa</option>
+            <option value="profile">Cá nhân</option>
+            <option value="page">Trang</option>
+            <option value="group">Nhóm</option>
+          </select>
+        </div>
+        <div class="number-fields">
+          <label class="field-label" for="max-posts">
+            Bài / nguồn
+            <input id="max-posts" type="number" min="1" max="500" value="20" required />
+          </label>
+          <div class="comment-limit-field">
+            <label class="field-label" for="max-comments">
+              Bình luận gốc / bài
+              <input
+                id="max-comments"
+                type="number"
+                min="0"
+                max="5000"
+                value="10"
+                required
+                aria-describedby="comments-help"
+              />
+            </label>
+            <label class="option-inline">
+              <input id="all-comments" type="checkbox" />
+              Tất cả bình luận
+            </label>
+            <small id="comments-help" class="muted">
+              0: không thu thập bình luận. Có kèm phản hồi.
+            </small>
+          </div>
+        </div>
+        <label class="option-inline">
+          <input id="recent-first" type="checkbox" checked />
+          Ưu tiên bài mới nhất
+        </label>
+      </fieldset>
+      <fieldset class="analysis-choice">
+        <legend>Trích xuất nội dung</legend>
+        <label class="option-inline">
+          <input id="ocr" type="checkbox" />
+          Đọc chữ trong ảnh (OCR)
+        </label>
+        <label class="option-inline">
+          <input id="video-text" type="checkbox" checked />
+          Trích văn bản từ video trước khi phân tích
+        </label>
+        <p class="muted">
+          Phiên âm lời nói tiếng Việt; giữ riêng caption và mốc thời gian của video. Tối đa 20
+          video/lượt, 512 MB và 30 phút/video. Nguồn không truy cập được sẽ được báo thiếu.
+        </p>
+        <label class="option-inline">
+          <input id="video-frame-ocr" type="checkbox" />
+          Kèm chữ xuất hiện trên khung hình (OCR, chậm hơn)
+        </label>
+      </fieldset>
+      <fieldset class="analysis-choice">
+        <legend>Phân tích sau khi thu thập</legend>
+        <div class="analysis-choice-grid">
+          <label>
+            <input type="checkbox" name="analysis_mode" value="ai" checked />
+            <span>
+              <strong>Phân tích</strong>
+              <small>Phân tích nội dung và chữ OCR. Dùng gateway và model bạn chọn.</small>
+            </span>
+          </label>
+        </div>
+        <p id="analysis-mode-help" class="muted" role="status">
+          Bỏ chọn nếu chỉ muốn thu thập và phân tích sau.
+        </p>
+        <div id="crawl-ai-options" class="crawl-ai-options" hidden>
+          <label for="crawl-ai-profile">Cấu hình kết nối API</label>
+          <select id="crawl-ai-profile" aria-label="Cấu hình API sau thu thập"></select>
+          <label for="crawl-ai-model">Model hoặc profile cho lượt này</label>
+          <div class="crawl-ai-model-row">
+            <input
+              id="crawl-ai-model"
+              list="crawl-ai-models"
+              value="auto"
+              maxlength="150"
+              spellcheck="false"
+            />
+            <button id="crawl-ai-load-models" type="button" class="secondary-button">
+              Tải danh sách model
+            </button>
+          </div>
+          <datalist id="crawl-ai-models">
+            <option value="auto"></option>
+            <option value="auto:osint-fast"></option>
+            <option value="auto:osint-deep"></option>
+          </datalist>
+          <p id="crawl-ai-model-status" class="muted" role="status">
+            Chọn model hoặc tải danh sách từ gateway đã cấu hình.
+          </p>
+        </div>
+        <a id="crawl-ai-config" href="/ai-config" hidden>Cấu hình API</a>
+      </fieldset>
+    </div>
+    <footer class="crawl-config-footer">
+      <p class="muted">
+        Lựa chọn được giữ khi đóng cửa sổ. Cấu hình áp dụng khi bạn bắt đầu thu thập hoặc lưu lịch.
+      </p>
+      <button id="apply-crawl-config" class="primary-button" type="submit">Áp dụng cấu hình</button>
+    </footer>
+  </form>
+</dialog>

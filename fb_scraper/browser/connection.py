@@ -1,17 +1,23 @@
 """Kết nối trình duyệt và kiểm tra đúng hồ sơ trước khi thu thập."""
+
 import argparse
 import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from playwright.async_api import async_playwright, TimeoutError as BrowserTimeout
+from playwright.async_api import TimeoutError as BrowserTimeout
+from playwright.async_api import async_playwright
 
-from fb_scraper.browser.settings import (
-    chrome_user_data_dir, connection_help, get_cdp_url,
-    profile_directory, use_local_browser, use_system_chrome,
-)
 from fb_scraper.browser.launcher import ensure_local_chrome, open_chrome
 from fb_scraper.browser.relay import collector_endpoint
+from fb_scraper.browser.settings import (
+    chrome_user_data_dir,
+    connection_help,
+    get_cdp_url,
+    profile_directory,
+    use_local_browser,
+    use_system_chrome,
+)
 
 PROFILE_PATH_JS = "() => document.getElementById('profile_path')?.textContent.trim() || ''"
 
@@ -72,7 +78,11 @@ async def browser_context(*, isolated=True):
                     "Đóng và mở lại cửa sổ Chrome của project rồi thử lượt mới; không cần xóa hồ sơ đăng nhập."
                 ) from error
             except Exception as error:
-                help_text = connection_help() if use_system_chrome() or use_local_browser() else "Kiểm tra BROWSER_CDP_URL và Chrome CDP đang mở."
+                help_text = (
+                    connection_help()
+                    if use_system_chrome() or use_local_browser()
+                    else "Kiểm tra BROWSER_CDP_URL và Chrome CDP đang mở."
+                )
                 raise RuntimeError("Không kết nối được Chrome. " + help_text) from error
 
             if not browser.contexts:

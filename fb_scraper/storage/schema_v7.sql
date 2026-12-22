@@ -110,10 +110,15 @@ CREATE TRIGGER IF NOT EXISTS comments_revision_insert AFTER INSERT ON comments B
 END;
 CREATE TRIGGER IF NOT EXISTS comments_revision_update AFTER UPDATE ON comments BEGIN
     UPDATE posts SET data_version=data_version+1,comments_collected=(SELECT count(*) FROM comments WHERE post_id=OLD.post_id) WHERE id=OLD.post_id;
-    UPDATE posts SET data_version=data_version+1,comments_collected=(SELECT count(*) FROM comments WHERE post_id=NEW.post_id) WHERE id=NEW.post_id AND NEW.post_id!=OLD.post_id;
+    UPDATE posts SET data_version=data_version+1,
+      comments_collected=(SELECT count(*) FROM comments WHERE post_id=NEW.post_id)
+      WHERE id=NEW.post_id AND NEW.post_id!=OLD.post_id;
 END;
 CREATE TRIGGER IF NOT EXISTS comments_revision_delete AFTER DELETE ON comments BEGIN
-    UPDATE posts SET data_version=data_version+1,comments_collected=(SELECT count(*) FROM comments WHERE post_id=OLD.post_id),comments_status='not_requested',comments_last_scanned_at=NULL WHERE id=OLD.post_id;
+    UPDATE posts SET data_version=data_version+1,
+      comments_collected=(SELECT count(*) FROM comments WHERE post_id=OLD.post_id),
+      comments_status='not_requested',comments_last_scanned_at=NULL
+      WHERE id=OLD.post_id;
 END;
 CREATE TRIGGER IF NOT EXISTS media_revision_insert AFTER INSERT ON media BEGIN
     UPDATE posts SET data_version=data_version+1 WHERE id=NEW.post_id OR id=(SELECT post_id FROM comments WHERE id=NEW.comment_id);

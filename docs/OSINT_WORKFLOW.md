@@ -1,10 +1,10 @@
-# Luồng làm việc ContentLens
+# Luồng làm việc FBCollector
 
 Ứng dụng chạy cục bộ để thu thập nội dung công khai, phân tích bằng AI và hỗ trợ người duyệt. Danh mục mã, hàm và dữ liệu ở [PROJECT_INVENTORY.md](PROJECT_INVENTORY.md).
 
 ## Thu thập và nhập dữ liệu
 
-Nhập URL công khai hoặc từ khóa để tạo lượt thu thập. Playwright đọc DOM; Browser Use dùng model điều khiển trình duyệt riêng. Phạm vi có giới hạn bài, bình luận, phản hồi và OCR. Mỗi lượt lưu dữ liệu đã quan sát và trạng thái hoàn tất/gián đoạn; người dùng có thể dừng worker.
+Nhập URL công khai hoặc từ khóa để tạo lượt thu thập. Playwright đọc nội dung trang qua DOM. Phạm vi có giới hạn bài, bình luận, phản hồi và OCR. Mỗi lượt lưu dữ liệu đã quan sát và trạng thái hoàn tất/gián đoạn; người dùng có thể dừng worker.
 
 Có thể nhập CSV, JSON, JSONL hoặc SQLite. Nhập dữ liệu giữ provenance và metadata nguồn, không tự phân tích hoặc tạo kết luận duyệt. Các lần quan sát bổ sung nội dung và media; lịch sử bài và raw được giữ riêng.
 
@@ -40,6 +40,6 @@ Dashboard và báo cáo dùng dữ liệu đã lưu; đọc hoặc xuất báo c
 
 Database hiện hành là `data/osint/osint.db`, schema v16 gồm 27 bảng. Migration tạo bản sao SQLite đầy đủ trước thay đổi. Các bảng của bộ chấm điểm luật, KB và xác minh khẳng định nằm trong bản sao trước migration; bài viết, bình luận, media, raw, kết quả AI và đánh giá cảnh báo tiếp tục được giữ trong database hiện hành. Phân tích ảnh/video độc lập được lưu trong `media_ai_analyses`.
 
-Mỗi kết quả có snapshot đầu vào/cấu hình, model được yêu cầu và trả về, prompt, hash và token khi provider cung cấp. Cấu hình từng bước được ghi trong thông tin lần phân tích. Văn bản/fingerprint tương đồng hỗ trợ tìm nội dung tái sử dụng.
+Mỗi kết quả có snapshot đầu vào/cấu hình, model được yêu cầu và trả về, prompt, hash và token khi provider cung cấp. Cấu hình từng bước được ghi trong thông tin lần phân tích. Hệ thống lưu dấu vân tay của dữ liệu để phát hiện nội dung trùng lặp.
 
 Công cụ foundation tạo tập chờ gán nhãn và đo precision/recall trên phần được người duyệt xác nhận. Chưa có sẵn tập vàng 200–500 mẫu đã gán nhãn; các mẫu chờ gán nhãn không được dùng để tuyên bố độ chính xác.
