@@ -9,24 +9,6 @@ function disclosure(title, className = 'ai-disclosure', open = false) {
   node.append(el('summary', '', title));
   return node;
 }
-function stageAudit(root, record) {
-  const steps = record.config_snapshot?.stage_routing;
-  if (!steps) return;
-  const names = { post: 'Bài viết', image: 'Ảnh · OCR', video: 'Âm thanh/video · phiên âm, OCR' };
-  for (const [label, profile] of [
-    [names[steps.primary_stage] || 'Nội dung', steps.primary],
-    ['Bình luận', steps.comments],
-  ]) {
-    if (profile)
-      root.append(
-        el(
-          'p',
-          'muted',
-          label + ': ' + profile.name + ' · ' + profile.model + ' · ' + profile.provider,
-        ),
-      );
-  }
-}
 function sourceLabel(id) {
   if (id === 'title') return 'Tiêu đề';
   return id.startsWith('kb:')
@@ -125,7 +107,7 @@ function appendAlertReview(host, record, onSaved) {
         assessment_id: record.id,
         expected_review_id: record.human_review?.id ?? null,
         verdict,
-        ...(decision === 'CONTEXT_REVIEW' ? { note: choices[verdict] } : {}),
+        ...(['CONTEXT_REVIEW', 'INSUFFICIENT_DATA'].includes(decision) ? { note: choices[verdict] } : {}),
       });
       record.human_review = saved.human_review;
     } catch (error) {
@@ -184,7 +166,7 @@ export function renderAIResult(root, record, reviewHost = null, onReviewed = nul
   }
   const details = disclosure('Dữ liệu và thông tin lần phân tích');
   details.append(
-    el('p', 'muted', [date(record.created_at), record.model, record.prompt_version].join(' · ')),
+    el('p', 'muted', [date(record.created_at), record.model].join(' · ')),
     el('pre', 'archived-result', JSON.stringify(result, null, 2)),
   );
   root.append(details);
@@ -243,7 +225,7 @@ function renderEditorial(root, record, reviewHost, onReviewed) {
     );
     const symbol = { ALERT: 'alert', NO_ALERT: 'shield', CONTEXT_REVIEW: 'info' }[outcome.level];
     heading.replaceChildren(iconEl(symbol || 'info', 'editorial-decision-icon'), verdict);
-    if (!outcome.reviewed) heading.append(priorityPill(alert.priority));
+    if (!outcome.reviewed && alert.priority !== 'NONE') heading.append(priorityPill(alert.priority));
     original.hidden = !outcome.reviewed;
   }
   paintHeading();
@@ -252,10 +234,14 @@ function renderEditorial(root, record, reviewHost, onReviewed) {
   if (value.scoring) {
     const scores = value.scoring;
     for (const [key, name] of [
-      ['risk', 'Rủi ro'],
+      ['risk', 'Rủi ro ban đầu'],
       ['confidence', 'Tin cậy'],
-      ['coverage', 'Đủ dữ liệu'],
+      ['coverage', 'Độ bao phủ đầu vào'],
     ]) {
+      if (key === 'risk' && alert.decision === 'INSUFFICIENT_DATA') {
+        badges.append(el('span', '', 'Chưa thể chấm điểm'));
+        continue;
+      }
       const points = scores[key] == null ? '—' : scores[key] + '/100';
       badges.append(el('span', '', name + ' ' + points));
     }
@@ -263,6 +249,11 @@ function renderEditorial(root, record, reviewHost, onReviewed) {
     badges.append(el('span', '', 'Kết quả trước khi áp dụng bộ điểm'));
   }
   header.append(badges, el('p', 'ai-reason', value.summary), el('p', 'muted', alert.reason));
+  if (alert.decision === 'CONTEXT_REVIEW' && value.scoring?.risk === 0) {
+    const note = 'Bộ điểm cũ có thể yêu cầu thêm bằng chứng dù chưa có phát hiện rủi ro. '
+      + 'Phân tích lại để áp dụng quy tắc mới.';
+    header.append(el('p', 'muted', note));
+  }
   panel.append(header);
   appendAlertReview(reviewHost || panel, record, () => {
     paintHeading();
@@ -378,7 +369,7 @@ function renderEditorial(root, record, reviewHost, onReviewed) {
     el(
       'p',
       'muted',
-      date(record.created_at) + ' · ' + record.model + ' · ' + record.prompt_version,
+      date(record.created_at) + ' · ' + record.model,
     ),
     el(
       'p',
@@ -417,17 +408,15 @@ function renderEditorial(root, record, reviewHost, onReviewed) {
     audit.append(el('p', 'muted', 'Cấu hình: ' + record.config_snapshot.profile_name));
   if (value.scoring) {
     const limits = value.scoring.thresholds;
-    audit.append(el('p', 'muted', 'Bộ điểm ' + value.scoring.version));
     if (limits) {
       audit.append(
         el('p', 'muted', 'Ngưỡng cảnh báo · Điểm nền ≥ ' + limits.risk +
-          ' · Tin cậy ≥ ' + limits.confidence + ' · Đủ dữ liệu ≥ ' + limits.coverage),
+          ' · Tin cậy ≥ ' + limits.confidence + ' · Độ bao phủ đầu vào ≥ ' + limits.coverage),
         el('p', 'muted', 'Khi thiếu trích dẫn, model phải tự đánh giá từ ' +
           limits.without_quote + '/100 để được xét ngoại lệ về độ tin cậy.'),
       );
     }
   }
-  stageAudit(audit, record);
   panel.append(
     audit,
     el(

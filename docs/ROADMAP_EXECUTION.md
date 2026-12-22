@@ -93,20 +93,9 @@ Artifact đã tạo trên dữ liệu thật:
 Không thêm bài hoặc nguồn chính trị theo bộ từ khóa đính kèm để bù 195 mẫu
 còn thiếu. Người vận hành cần chọn và cung cấp nguồn phù hợp cho tập đo.
 
-## Tuyến provider
+## Cấu hình API
 
-Lệnh `foundation routes` xem metadata không chứa key. `foundation routes
---configure <json>` nhận danh sách tối đa 10 tuyến localhost FreeLLMAPI:
-
-```json
-[
-  {"id":"primary","model":"MODEL_ID","base_url":"http://127.0.0.1:31415/v1",
-   "capabilities":["text"],"daily_requests":100,"daily_tokens":1000000,
-   "circuit_threshold":3,"cooldown_seconds":60,"enabled":true}
-]
-```
-
-Key có thể kế thừa cấu hình chính hoặc được bảo vệ bằng DPAPI khi nhập riêng.
+Mọi yêu cầu dùng model và key của cấu hình mặc định.
 Không thêm API key thật vào file cấu hình theo dõi bởi Git. Quota/circuit
 được giữ trong SQLite để các tiến trình cùng chia sẻ. Token chưa biết được
 reserve bảo thủ; không có số liệu chi phí thì để null. Không tự fallback

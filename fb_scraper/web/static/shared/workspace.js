@@ -40,6 +40,7 @@ export function statusPill(status) {
 export const EDITORIAL_LABELS = {
   ALERT: 'Cảnh báo',
   CONTEXT_REVIEW: 'Cần thêm bằng chứng',
+  INSUFFICIENT_DATA: 'Chưa đủ dữ liệu',
   NO_ALERT: 'Bình thường',
 };
 export const ALERT_REVIEWS = {
@@ -49,6 +50,7 @@ export const ALERT_REVIEWS = {
 export const REVIEW_OPTIONS = {
   ALERT: ALERT_REVIEWS,
   CONTEXT_REVIEW: { incorrect: 'Nên cảnh báo', correct: 'Bình thường' },
+  INSUFFICIENT_DATA: { incorrect: 'Nên cảnh báo', correct: 'Bình thường' },
   NO_ALERT: { correct: 'Chính xác', incorrect: 'Bỏ sót cảnh báo' },
 };
 export const editorialTone = (decision) =>

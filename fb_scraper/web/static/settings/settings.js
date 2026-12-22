@@ -18,8 +18,6 @@ function controls() {
   for (const control of $('settings-form').elements) control.disabled = busy || !settings;
   $('profile-new').disabled =
     busy || !settings || collection.items.length >= (collection.limit || 50);
-  for (const control of $('stage-form').elements) control.disabled = busy || !settings;
-  $('stage-save').disabled = busy || !settings || dirty;
   $('settings-test').disabled = busy || dirty || !selectedId || !settings?.configured;
   $('settings-clear').disabled = busy || dirty || !selectedId || settings?.key_source !== 'local';
   $('profile-activate').disabled =
@@ -82,7 +80,6 @@ function paint(value) {
     '. Key không được trả lại trình duyệt. Để trống để giữ key của cấu hình này.';
   $('profile-editor-title').textContent = 'Chi tiết cấu hình';
   list();
-  stageRows();
   controls();
 }
 async function select(identity) {
@@ -292,58 +289,3 @@ api(base + 'config')
     $('settings-error').textContent = error.message;
     $('settings-error').hidden = false;
   });
-
-const stageNames = {
-  post: ['Bài viết', 'Phân tích nội dung văn bản và cảnh báo.'],
-  image: ['Hình ảnh', 'Phân tích nội dung chữ đã được OCR từ ảnh.'],
-  video: ['Âm thanh và video', 'Phân tích lời phiên âm và chữ trên khung hình.'],
-};
-function stageRows() {
-  const root = $('stage-fields');
-  root.replaceChildren();
-  const saved = collection.stage_assignments || {};
-  for (const [key, [name, help]] of Object.entries(stageNames)) {
-    const row = el('label', 'stage-row'),
-      text = el('span');
-    text.append(el('strong', '', name), el('small', '', help));
-    const select = el('select');
-    select.id = 'stage-' + key;
-    select.setAttribute('aria-label', 'Default · ' + name);
-    select.append(
-      new Option(
-        key === 'post' ? 'Dùng cấu hình mặc định' : 'Dùng cấu hình bài viết',
-        '',
-      ),
-    );
-    for (const profile of collection.items) {
-      const option = new Option(
-        profile.name + ' · ' + profile.model + (profile.configured ? '' : ' · Chưa có key'),
-        profile.id,
-      );
-      option.disabled = !profile.configured;
-      select.append(option);
-    }
-    select.value = saved[key] || '';
-    select.addEventListener('change', () => {
-      $('stage-status').textContent = 'Default đã thay đổi, chưa lưu.';
-    });
-    row.append(text, select);
-    root.append(row);
-  }
-}
-$('stage-form').addEventListener('submit', (event) => {
-  event.preventDefault();
-  const assignments = Object.fromEntries(
-    Object.keys(stageNames).map((key) => [key, $('stage-' + key).value || null]),
-  );
-  act(async () => {
-    await api(base + 'stages', { assignments });
-    paint(
-      await api(
-        base + 'config' + (selectedId ? '?' + new URLSearchParams({ profile_id: selectedId }) : ''),
-      ),
-    );
-    $('stage-status').textContent = 'Đã lưu. Áp dụng cho lượt phân tích mới.';
-    toast('Đã lưu Default.');
-  });
-});

@@ -10,15 +10,16 @@ Có thể nhập CSV, JSON, JSONL hoặc SQLite. Nhập dữ liệu giữ proven
 
 ## Media và bằng chứng
 
-OCR lấy chữ và vùng chữ trong ảnh. Tác vụ âm thanh/video dùng faster-whisper trên CPU để phiên âm, lấy mẫu khung hình và OCR tùy chọn. Cần xử lý media trước để đưa nội dung trích xuất vào AI. Ảnh/video gốc chưa được gửi trực tiếp cho model vision. Khi crawl có thể bật trích văn bản video: tải nguồn native của đúng bài công khai, chờ phiên âm/OCR rồi mới chạy AI. Nguồn không tải được được ghi rõ trong độ bao phủ media. Chế độ Một bài viết chỉ thu thập permalink được nhập, bỏ bài được gợi ý.
+OCR lấy chữ và vùng chữ trong ảnh. Tác vụ âm thanh/video dùng faster-whisper trên CPU để phiên âm, lấy mẫu khung hình và OCR tùy chọn. Cần xử lý media trước để đưa nội dung trích xuất vào AI. Khi phân tích trực tiếp trong Media, ảnh hoặc khung hình được gửi tới model mặc định. Khi crawl có thể bật trích văn bản video: tải nguồn native của đúng bài công khai, chờ phiên âm/OCR rồi mới chạy AI. Nguồn không tải được được ghi rõ trong độ bao phủ media. Chế độ Một bài viết chỉ thu thập permalink được nhập, bỏ bài được gợi ý.
 
 Bằng chứng được đối chiếu với nội dung đã gửi. Khi nguồn có dữ liệu định vị, kết quả gắn media, mốc thời gian, khung hình hoặc bbox và cho phép mở/nghe lại. Định vị nguồn không tự xác nhận tính đúng sai của nội dung.
 
-## Kết nối và model từng bước
+## Kết nối và model mặc định
 
-Trong **Cấu hình AI**, tạo kết nối gồm tên, provider, Base URL, model và key riêng. Hỗ trợ 9Router, FreeLLMAPI và API tương thích OpenAI. Key được bảo vệ bằng DPAPI và không trả về trình duyệt.
-
-Trong **Cấu hình từng bước**, gán kết nối cho bài viết, bình luận, hình ảnh, âm thanh/video, rồi **Lưu phân công**. Chọn **Theo cấu hình từng bước** khi chạy. Model nội dung chọn theo loại media: video/âm thanh → ảnh → văn bản. Bình luận là một lượt gọi riêng. Hàng đợi giữ ID và phiên bản từng cấu hình tại lúc bắt đầu.
+Trong **Cấu hình API**, nhập tên, nhà cung cấp, Base URL, model và key rồi lưu.
+Chọn **Đặt làm mặc định** để dùng kết nối này cho tất cả tác vụ.
+Bài viết và bình luận dùng chung một yêu cầu. Phân tích trực tiếp trong Media cần model hỗ trợ ảnh.
+Nếu cấu hình đã thay đổi khi hàng đợi tạm dừng, hãy tạo lượt mới.
 
 ## Phân tích và chạy bù theo lượt
 
@@ -28,7 +29,7 @@ Phân tích bình luận thống kê tích cực, tiêu cực, trung lập và c
 
 Trong công cụ phân tích, mở **Theo lượt thu thập**, chọn lượt crawl hoặc toàn bộ dữ liệu. Mặc định chỉ xếp bài chưa có kết quả theo bộ tiêu chí hiện hành. Có thể bao gồm bài có nội dung đã thay đổi. Phạm vi dựa trên liên kết lượt thu thập và raw đã lưu, không suy đoán từ ngày đăng. Bài được xử lý ở nơi khác sẽ được kiểm tra lại và bỏ qua trước khi gọi model.
 
-Hàng đợi hỗ trợ tạm dừng, tiếp tục và thử lại bài lỗi. Đổi phân công chỉ áp dụng cho lượt mới. Sửa kết nối được hàng đợi cũ tham chiếu yêu cầu tạo lượt mới để tránh đổi key/model trong cùng lượt.
+Hàng đợi hỗ trợ tạm dừng, tiếp tục và thử lại bài lỗi. Sửa kết nối được hàng đợi cũ tham chiếu yêu cầu tạo lượt mới để tránh đổi key/model trong cùng lượt.
 
 ## Người duyệt và báo cáo
 
@@ -40,6 +41,6 @@ Dashboard và báo cáo dùng dữ liệu đã lưu; đọc hoặc xuất báo c
 
 Database hiện hành là `data/osint/osint.db`, schema v16 gồm 27 bảng. Migration tạo bản sao SQLite đầy đủ trước thay đổi. Các bảng của bộ chấm điểm luật, KB và xác minh khẳng định nằm trong bản sao trước migration; bài viết, bình luận, media, raw, kết quả AI và đánh giá cảnh báo tiếp tục được giữ trong database hiện hành. Phân tích ảnh/video độc lập được lưu trong `media_ai_analyses`.
 
-Mỗi kết quả có snapshot đầu vào/cấu hình, model được yêu cầu và trả về, prompt, hash và token khi provider cung cấp. Cấu hình từng bước được ghi trong thông tin lần phân tích. Hệ thống lưu dấu vân tay của dữ liệu để phát hiện nội dung trùng lặp.
+Mỗi kết quả có snapshot đầu vào/cấu hình, model được yêu cầu và trả về, prompt, hash và token khi provider cung cấp. Hệ thống lưu dấu vân tay của dữ liệu để phát hiện nội dung trùng lặp.
 
 Công cụ foundation tạo tập chờ gán nhãn và đo precision/recall trên phần được người duyệt xác nhận. Chưa có sẵn tập vàng 200–500 mẫu đã gán nhãn; các mẫu chờ gán nhãn không được dùng để tuyên bố độ chính xác.

@@ -38,7 +38,11 @@ class Command(BaseModel):
 
 def _saved_options(raw):
     # Lịch cũ có thể lưu tùy chọn đã bỏ. Yêu cầu mới vẫn kiểm tra nghiêm ngặt.
-    return TrackedOptions.model_validate_json(raw, extra="ignore")
+    options = TrackedOptions.model_validate_json(raw, extra="ignore")
+    # Không tự giảm số khung của lịch đã lưu trước khi có chế độ Cân bằng.
+    if options.video_frame_ocr and "video_ocr_mode" not in options.model_fields_set:
+        options.video_ocr_mode = "detailed"
+    return options
 
 
 def listing(db):

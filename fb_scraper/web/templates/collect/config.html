@@ -77,7 +77,15 @@
         </p>
         <label class="option-inline">
           <input id="video-frame-ocr" type="checkbox" />
-          Kèm chữ xuất hiện trên khung hình (OCR, chậm hơn)
+          Kèm chữ xuất hiện trên khung hình (OCR)
+        </label>
+        <label class="field-stack" id="video-ocr-options" hidden>
+          Chế độ OCR video
+          <select id="video-ocr-mode">
+            <option value="balanced">Cân bằng · khoảng 30 giây/khung</option>
+            <option value="detailed">Chi tiết · khoảng 10 giây/khung</option>
+          </select>
+          <small class="muted">Cân bằng đọc nhanh hơn nhưng có thể bỏ sót chữ nhỏ hoặc xuất hiện ngắn. Tối đa 120 khung.</small>
         </label>
       </fieldset>
       <fieldset class="analysis-choice">
@@ -87,38 +95,13 @@
             <input type="checkbox" name="analysis_mode" value="ai" checked />
             <span>
               <strong>Phân tích</strong>
-              <small>Phân tích nội dung và chữ OCR. Dùng gateway và model bạn chọn.</small>
+              <small>Phân tích bài viết và nội dung trích xuất bằng model mặc định.</small>
             </span>
           </label>
         </div>
         <p id="analysis-mode-help" class="muted" role="status">
           Bỏ chọn nếu chỉ muốn thu thập và phân tích sau.
         </p>
-        <div id="crawl-ai-options" class="crawl-ai-options" hidden>
-          <label for="crawl-ai-profile">Cấu hình kết nối API</label>
-          <select id="crawl-ai-profile" aria-label="Cấu hình API sau thu thập"></select>
-          <label for="crawl-ai-model">Model hoặc profile cho lượt này</label>
-          <div class="crawl-ai-model-row">
-            <input
-              id="crawl-ai-model"
-              list="crawl-ai-models"
-              value="auto"
-              maxlength="150"
-              spellcheck="false"
-            />
-            <button id="crawl-ai-load-models" type="button" class="secondary-button">
-              Tải danh sách model
-            </button>
-          </div>
-          <datalist id="crawl-ai-models">
-            <option value="auto"></option>
-            <option value="auto:osint-fast"></option>
-            <option value="auto:osint-deep"></option>
-          </datalist>
-          <p id="crawl-ai-model-status" class="muted" role="status">
-            Chọn model hoặc tải danh sách từ gateway đã cấu hình.
-          </p>
-        </div>
         <a id="crawl-ai-config" href="/ai-config" hidden>Cấu hình API</a>
       </fieldset>
     </div>

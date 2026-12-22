@@ -251,7 +251,12 @@ class Handler(BaseHTTPRequestHandler):
             from fb_scraper.web.media_api import upload
 
             return upload(self)
-        large_payload = self.path in {"/api/analysis/import", "/api/analysis/ai/batch/start"}
+        large_payload = self.path in {
+            "/api/analysis/import",
+            "/api/analysis/ai/batch/start",
+            "/api/analysis/ai/preview",
+            "/api/analysis/ai/analyze",
+        }
         body = self.read_body(UPLOAD_LIMIT if large_payload else 65536)
         if not self.valid_host():
             return self.respond({"error": "Host không hợp lệ."}, 403)

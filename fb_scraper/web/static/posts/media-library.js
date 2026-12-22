@@ -9,8 +9,7 @@ let offset = Math.max(0, Math.floor(Number(query.get('offset')) || 0)),
   fingerprint = '',
   sequence = 0,
   searchTimer,
-  busy = false,
-  profiles = [];
+  busy = false;
 const kinds = { image: 'Ảnh', gif: 'Ảnh động', video: 'Video', audio: 'Âm thanh' };
 function openPanel() {
   $('media-ai-panel').hidden = false;
@@ -305,47 +304,17 @@ export function initMediaLibrary() {
       paintSelected();
     }
   });
-  const setModel = () => {
-    const profile = profiles.find((row) => row.id === $('media-ai-profile').value);
-    $('media-ai-model').value = profile?.model || '';
-  };
-  $('media-ai-profile').addEventListener('change', setModel);
-  $('media-ai-load-models').addEventListener('click', async (event) => {
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      session.token = (await api('/api/state')).token;
-      const data = await api('/api/analysis/ai/test', { profile_id: $('media-ai-profile').value });
-      $('media-model-options').replaceChildren(
-        ...data.models.map((model) => new Option(model, model)),
-      );
-      $('media-ai-message').textContent =
-        'Đã tải ' +
-        data.models.length +
-        ' model. Chọn model hỗ trợ hình ảnh trong danh sách hoặc nhập ID riêng.';
-    } catch (error) {
-      $('media-ai-message').textContent = error.message;
-    } finally {
-      button.disabled = false;
-    }
-  });
-  api('/api/analysis/ai/profiles')
-    .then((data) => {
-      profiles = data.items.filter((row) => row.configured);
-      $('media-ai-profile').replaceChildren(
-        ...profiles.map((row) => new Option(row.name + ' · ' + row.model, row.id)),
-      );
-      $('media-model-options').replaceChildren(
-        ...[...new Set(profiles.map((row) => row.model))].map((model) => new Option(model, model)),
-      );
-      if (profiles.some((row) => row.id === data.active_id))
-        $('media-ai-profile').value = data.active_id;
-      setModel();
-      if (!profiles.length)
-        $('media-ai-message').textContent =
-          'Thêm API key và model trong Cấu hình API để phân tích.';
-    })
-    .catch((error) => toast(error.message));
+  async function loadModel() {
+    const data = await api('/api/analysis/ai/config');
+    $('media-default-model').textContent = data.model;
+    if (!data.configured) throw new Error('Hãy lưu API key trong cấu hình mặc định.');
+    return { expected_profile: data.profile_id, expected_revision: data.profile_revision };
+  }
+  function refreshModel() {
+    if (!busy) loadModel().catch((error) => toast(error.message));
+  }
+  refreshModel();
+  addEventListener('focus', refreshModel);
   $('media-ai-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
@@ -359,11 +328,7 @@ export function initMediaLibrary() {
       message.textContent = 'Chọn tối đa 8 ảnh/video mỗi lượt.';
       return;
     }
-    const connection = {
-      profile_id: $('media-ai-profile').value,
-      model: $('media-ai-model').value.trim(),
-      instruction: $('media-ai-instruction').value.trim(),
-    };
+    const instruction = $('media-ai-instruction').value.trim();
     busy = true;
     message.textContent = 'Đang chuẩn bị phân tích…';
     for (const control of $('media-ai-form').elements) control.disabled = true;
@@ -372,6 +337,7 @@ export function initMediaLibrary() {
     let completed = 0,
       failed = 0;
     try {
+      const expected = await loadModel();
       session.token = (await api('/api/state')).token;
       for (const [index, file] of files.entries()) {
         message.textContent = 'Đang lưu ' + file.name + '…';
@@ -387,7 +353,7 @@ export function initMediaLibrary() {
         message.textContent =
           'Đang phân tích ' + (index + 1) + ' / ' + items.length + ': ' + row.name;
         try {
-          const result = await api('/api/av/analyze', { media_id: row.id, ...connection });
+          const result = await api('/api/av/analyze', { media_id: row.id, instruction, ...expected });
           renderResult(result, row.name);
           completed++;
         } catch (error) {

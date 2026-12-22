@@ -133,7 +133,19 @@ class OCREngine:
         contrast = cv2.createCLAHE(clipLimit=2.0, tileGridSize=(8, 8)).apply(gray)
         return [img, contrast]
 
-    def read(self, path: str) -> dict:
+    @staticmethod
+    def _video_preview(img):
+        """Một lượt màu, giữ tỷ lệ để tọa độ vùng chữ vẫn khớp khung đã lưu."""
+        import cv2
+
+        longest = max(img.shape[:2])
+        scale = min(2.0, 960 / longest)
+        if scale == 1:
+            return img
+        interpolation = cv2.INTER_CUBIC if scale > 1 else cv2.INTER_AREA
+        return cv2.resize(img, None, fx=scale, fy=scale, interpolation=interpolation)
+
+    def read(self, path: str, *, video_preview=False) -> dict:
         """Không biến ảnh hỏng hoặc lỗi suy luận thành kết quả 'không có chữ'."""
         started = time.monotonic()
         result = {
@@ -152,7 +164,8 @@ class OCREngine:
             result["file_hash"] = hashlib.sha256(path.read_bytes()).hexdigest()
             image = self._load(path)
             best_lines, best_conf, best_score, best_regions = [], 0.0, -1.0, []
-            for variant in self._preprocess(image):
+            variants = [self._video_preview(image)] if video_preview else self._preprocess(image)
+            for variant in variants:
                 detections = self.reader.readtext(
                     variant, detail=1, paragraph=False, workers=0, batch_size=1
                 )

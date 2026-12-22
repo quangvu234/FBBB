@@ -288,14 +288,12 @@ def validated(payload, record, provider):
             value = endpoints.base_url(provider, value)
         if isinstance(default, bool) and not isinstance(value, bool):
             raise ValueError("Tùy chọn AI phải là true hoặc false.")
-        if key in ("timeout", "max_input_chars"):
-            lower, upper = (5, 90) if key == "timeout" else (2000, 20000)
-            if type(value) is not int or not lower <= value <= upper:
-                raise ValueError(f"{key} phải nằm trong khoảng {lower}–{upper}.")
-        if key == "comment_sentiment_max_comments" and (
-            type(value) is not int or not 1 <= value <= 200
-        ):
-            raise ValueError("Giới hạn bình luận phải từ 1 đến 200.")
+        if key == "timeout" and (type(value) is not int or not 5 <= value <= 90):
+            raise ValueError("Thời gian chờ phải từ 5 đến 90 giây.")
+        if key == "max_input_chars" and (type(value) is not int or value < 1):
+            raise ValueError("Giới hạn ký tự phải là số nguyên dương.")
+        if key == "comment_sentiment_max_comments" and (type(value) is not int or value < 1):
+            raise ValueError("Số bình luận tối đa phải là số nguyên dương.")
         result[key] = value
     return result
 

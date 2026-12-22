@@ -6,7 +6,7 @@ import tempfile
 import threading
 import time
 
-from fb_scraper.analysis.ai import batch_scope, client, config, inputs, service, stages
+from fb_scraper.analysis.ai import batch_scope, client, config, inputs, service
 from fb_scraper.common.progress import observe
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.schema import now
@@ -200,7 +200,6 @@ class BatchQueue:
         run_id=None,
         include_stale=False,
         post_ids=None,
-        profile_id=None,
         scope="pending",
         expected_total=None,
     ):
@@ -218,9 +217,8 @@ class BatchQueue:
         with self.lock:
             if self.active():
                 raise ValueError("Hàng đợi AI đang chạy. Hãy chờ hoặc tạm dừng.")
-            settings = config.load(profile_id) if profile_id is not None else config.load()
-            stage_plan = stages.capture(profile_id) or False
-            if not stage_plan and not settings["api_key"]:
+            settings = config.load()
+            if not settings["api_key"]:
                 raise ValueError("Hãy lưu API key trước khi phân tích hàng loạt.")
             with inputs.connect() as db:
                 identities = batch_scope.candidates(db, run_id, include_stale, scope)
@@ -235,10 +233,6 @@ class BatchQueue:
                 raise ValueError(
                     "Không còn bài chưa phân tích trong phạm vi đã chọn. Kết quả cũ được giữ nguyên."
                 )
-            if stage_plan:
-                settings, _ = stages.resolve(stage_plan, stages.detect(identities[0]))
-                if not settings["api_key"]:
-                    raise ValueError("Cấu hình bước phân tích chưa có API key.")
             state = {
                 "started_at": now(),
                 "scope": scope,
@@ -250,7 +244,7 @@ class BatchQueue:
                 "profile_id": settings.get("profile_id"),
                 "profile_revision": settings.get("profile_revision"),
                 "profile_name": settings.get("profile_name"),
-                "stage_plan": stage_plan,
+                "model": settings["model"],
                 "analysis_profile": batch_scope.PROMPT_VERSION,
                 "items": [{"post_id": key, "status": "pending"} for key in identities],
             }
@@ -289,33 +283,25 @@ class BatchQueue:
             self.stop.set()
             return summary(state)
 
+    def _continuation(self):
+        state = self._load()
+        _ensure_not_cancelled(state)
+        if not state.get("profile_id") or state.get("analysis_profile") != batch_scope.PROMPT_VERSION:
+            raise ValueError("Hàng đợi cũ không còn tương thích. Hãy tạo lượt mới.")
+        settings = service.default_connection(state)
+        if not settings["api_key"]:
+            raise ValueError("Hãy lưu API key trước khi tiếp tục.")
+        state.pop("stage_plan", None)
+        state["model"] = settings["model"]
+        return state
+
     def resume(self):
         with self.lock:
             if self.active():
                 raise ValueError("Hàng đợi AI vẫn đang chạy hoặc đang tạm dừng.")
-            state = self._load()
-            _ensure_not_cancelled(state)
-            if state.get("stage_plan"):
-                stages.checked(state["stage_plan"])
-            if not state.get("profile_id") and config._read().get("active_profile_id"):
-                raise ValueError(
-                    "Hàng đợi cũ chưa ghi cấu hình kết nối. Hãy tạo lượt mới cho các bài còn thiếu kết quả."
-                )
-            if state.get("analysis_profile") != batch_scope.PROMPT_VERSION:
-                raise ValueError(
-                    "Hàng đợi thuộc tiêu chí cũ. Chọn lượt thu thập và bắt đầu hàng đợi mới theo tiêu chí hiện hành."
-                )
+            state = self._continuation()
             if not any(item["status"] == "pending" for item in state["items"]):
                 raise ValueError("Không có bài còn chờ. Chọn phạm vi để tạo hàng đợi mới.")
-            settings = (
-                config.load(state["profile_id"]) if state.get("profile_id") else config.load()
-            )
-            if state.get("profile_revision") is not None and state[
-                "profile_revision"
-            ] != settings.get("profile_revision"):
-                raise ValueError("Cấu hình API đã thay đổi. Hãy tạo lượt phân tích mới.")
-            if not settings["api_key"]:
-                raise ValueError("Hãy lưu API key trước khi tiếp tục.")
             return self._launch(state)
 
     def retry_failed(self):
@@ -325,29 +311,9 @@ class BatchQueue:
                 raise ValueError(
                     "Hãy tạm dừng và chờ yêu cầu hiện tại kết thúc trước khi thử lại bài lỗi."
                 )
-            state = self._load()
-            _ensure_not_cancelled(state)
-            if state.get("stage_plan"):
-                stages.checked(state["stage_plan"])
-            if not state.get("profile_id") and config._read().get("active_profile_id"):
-                raise ValueError(
-                    "Hàng đợi cũ chưa ghi cấu hình kết nối. Hãy tạo lượt mới cho các bài còn thiếu kết quả."
-                )
-            if state.get("analysis_profile") != batch_scope.PROMPT_VERSION:
-                raise ValueError(
-                    "Hàng đợi thuộc tiêu chí cũ. Hãy tạo hàng đợi mới theo tiêu chí hiện hành."
-                )
+            state = self._continuation()
             if not any(item["status"] == "failed" for item in state["items"]):
                 raise ValueError("Không có bài lỗi để thử lại trong hàng đợi này.")
-            settings = (
-                config.load(state["profile_id"]) if state.get("profile_id") else config.load()
-            )
-            if state.get("profile_revision") is not None and state[
-                "profile_revision"
-            ] != settings.get("profile_revision"):
-                raise ValueError("Cấu hình API đã thay đổi. Hãy tạo lượt phân tích mới.")
-            if not settings["api_key"]:
-                raise ValueError("Hãy lưu API key trước khi thử lại.")
             state["items"] = [
                 {"post_id": item["post_id"], "status": "pending"}
                 if item["status"] == "failed"
@@ -389,7 +355,6 @@ class BatchQueue:
         include_stale=False,
         profile_id=None,
         profile_revision=None,
-        stage_plan=None,
         scope="pending",
     ):
         attempts = 0
@@ -405,8 +370,6 @@ class BatchQueue:
                     if profile_id is not None
                     else {}
                 )
-                if stage_plan is not None:
-                    selected["stage_plan"] = stage_plan
                 with observe(self._show_step):
                     result = service.analyze(
                         {
@@ -498,7 +461,6 @@ class BatchQueue:
                     initial.get("include_stale", False),
                     initial.get("profile_id"),
                     initial.get("profile_revision"),
-                    initial.get("stage_plan", False),
                     initial.get("scope", "pending"),
                 )
                 if needs_delay is None or self.stop.is_set():

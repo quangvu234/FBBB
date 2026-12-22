@@ -52,6 +52,7 @@ def list_posts(query="", offset=0, limit=12, *, level="", source="", scope=None)
         "stale",
         "ALERT",
         "CONTEXT_REVIEW",
+        "INSUFFICIENT_DATA",
         "NO_ALERT",
     }:
         raise ValueError("Mức rủi ro không hợp lệ.")
@@ -70,7 +71,7 @@ def list_posts(query="", offset=0, limit=12, *, level="", source="", scope=None)
             where += " AND a.id IS NULL"
         elif level == "stale":
             where += " AND a.id IS NOT NULL AND NOT coalesce((" + current + "),0)"
-        elif level in {"ALERT", "CONTEXT_REVIEW", "NO_ALERT"}:
+        elif level in {"ALERT", "CONTEXT_REVIEW", "NO_ALERT", "INSUFFICIENT_DATA"}:
             where += (
                 " AND ("
                 + current
@@ -112,7 +113,7 @@ def list_posts(query="", offset=0, limit=12, *, level="", source="", scope=None)
             if level not in {"needs_verification", "no_claims", "insufficient_data"}
             else batch_scope.LATEST
         )
-        if level in {"ALERT", "CONTEXT_REVIEW", "NO_ALERT"}:
+        if level in {"ALERT", "CONTEXT_REVIEW", "NO_ALERT", "INSUFFICIENT_DATA"}:
             join = batch_scope.LATEST + " " + LATEST_REVIEW
         base = "FROM posts p JOIN sources s ON s.id=p.source_id " + join + " " + where
         total = db.execute("SELECT COUNT(*) " + base, params).fetchone()[0]

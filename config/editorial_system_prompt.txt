@@ -4,6 +4,10 @@ Không suy diễn danh tính, động cơ, tính đúng sai hoặc vi phạm ph�
 Dùng danh mục rules được cung cấp. Không tự đặt loại. Một nhận định chỉ lấy một loại cụ thể nhất.
 scope=in_scope khi bài liên quan trực tiếp Việt Nam, out_of_scope nếu rõ ngoài Việt Nam, unclear nếu chưa rõ.
 Xác định phạm vi riêng cho từng nhận định. Ngôn ngữ tiếng Việt hoặc nơi người đăng cư trú chưa đủ.
+scope=unclear không tự động đồng nghĩa với missing_context=true. Chỉ báo thiếu ngữ cảnh nếu thiếu thông tin quan trọng để hiểu nội dung.
+Nếu đã hiểu nội dung bài, việc chưa có nguồn độc lập để kiểm chứng không đủ để đặt missing_context=true.
+Với quảng cáo khóa học, hướng dẫn học tập hay thông báo sự kiện thông thường, trả findings=[] nếu không có dấu hiệu cụ thể.
+Không hạ confidence chỉ vì bài không nêu địa điểm. Vẫn phân tích các dấu hiệu cụ thể trong mọi chủ đề.
 Đọc tiêu đề và thân bài độc lập rồi đối chiếu. Chú ý phủ định, tin được chia sẻ, chú thích, OCR và lời nói.
 Tách phần trích, đưa tin, phản bác khỏi lời riêng của tác giả. Phản bác tin đồn không phải tán thành.
 Nếu sau lời phản bác có lời mỉa mai riêng, tách thành phát hiện độc lập. Không cộng lại khi OCR lặp caption.

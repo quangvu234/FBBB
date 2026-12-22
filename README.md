@@ -1,11 +1,11 @@
 # FBCollector
 
-Ứng dụng thu thập nội dung Facebook công khai, xử lý media và hiển thị kết quả phân tích kèm bằng chứng nguyên văn.
+Hệ thống
 
-FBCollector dùng [bộ điểm fbcollector-score-1.0](docs/SCORING_DESIGN.md).
+Xem [quy tắc chấm điểm của FBCollector](docs/SCORING_DESIGN.md).
 Model đọc nội dung và bình luận trong một yêu cầu. Python tính ba điểm theo từng nhận định, kiểm tra trích dẫn và quyết định trạng thái.
 Tệp [editorial_rules.json](config/editorial_rules.json) lưu cấu hình chấm điểm.
-Mỗi kết quả lưu mã băm và phiên bản tương ứng. Dữ liệu cũ vẫn xem được trong lịch sử.
+Mỗi kết quả lưu mã băm của cấu hình đã dùng. Dữ liệu cũ vẫn xem được trong lịch sử.
 
 ## Giao diện Material 3
 
@@ -43,7 +43,7 @@ Cấu hình Chrome trong `.env` theo `.env.example`. Chrome của project dùng 
 
 Mở **Media** ở thanh điều hướng (`/posts/media`). Thư viện dạng lưới có tìm kiếm, lọc loại và phân trang 24 tệp. Bấm media để mở bài viết chứa nó, kể cả media trong bình luận.
 
-Chọn **Phân tích ảnh / video**, tích media trong lưới hoặc tải tệp lên, chọn cấu hình kết nối và model hỗ trợ vision. Có thể tải danh sách model từ gateway, nhập ID riêng và thêm yêu cầu phân tích. Mỗi lượt tối đa 8 tệp; ảnh tối đa 25 MB. Ảnh được gửi dưới dạng hình ảnh; video lấy mẫu tối đa 12 khung kèm mốc thời gian và lời phiên âm đã có. Kết quả mô tả, chữ nhìn thấy, quan sát và giới hạn được lưu riêng trong `media_ai_analyses`, có model/provider/prompt/hash và lịch sử. Chỉ gọi API khi bấm bắt đầu phân tích; kết quả và đánh giá bài viết được giữ riêng.
+Chọn **Phân tích ảnh / video**, tích media trong lưới hoặc tải tệp lên. Model mặc định cần hỗ trợ hình ảnh. Có thể thêm yêu cầu phân tích. Mỗi lượt tối đa 8 tệp; ảnh tối đa 25 MB. Ảnh được gửi dưới dạng hình ảnh; video lấy mẫu tối đa 12 khung kèm mốc thời gian và lời phiên âm đã có. Kết quả mô tả, chữ nhìn thấy, quan sát và giới hạn được lưu riêng trong `media_ai_analyses`, có model/provider/prompt/hash và lịch sử. Chỉ gọi API khi bấm bắt đầu phân tích; kết quả và đánh giá bài viết được giữ riêng.
 
 Mở **Trích xuất âm thanh và chữ trong video** để nhập tệp tối đa 512 MB,
 30 phút; bỏ trống ID bài để tạo bản ghi mới, hoặc nhập ID để gắn vào bài đang có.
@@ -77,10 +77,9 @@ Xem [thiết kế và vận hành media](docs/MEDIA_WORKFLOW.md).
 
 Ở trang **Thu thập**, nhập URL/từ khóa rồi bấm **Cấu hình** để mở modal.
 Các nhóm gồm phạm vi bài/bình luận,
-trích chữ ảnh/lời nói và chữ trong video, phân tích và kết nối/model cho lượt.
+trích chữ trong ảnh, phiên âm video và bật hoặc tắt phân tích.
 Đóng cửa sổ hoặc bấm **Áp dụng cấu hình** giữ lựa chọn trong trang hiện tại;
 chỉ **Bắt đầu thu thập** mới chạy tác vụ. Khi đang chạy, modal chỉ cho xem.
-
 
 Phân tích đối chiếu tiêu đề, thân bài, chữ OCR và phiên âm. Bình luận có dấu hiệu đe dọa được đánh dấu riêng.
 Xem [quy tắc quyết định và cách hiệu chỉnh](docs/SCORING_DESIGN.md).
@@ -113,14 +112,14 @@ Key được lưu riêng theo gateway và bảo vệ bằng Windows DPAPI. Có t
 
 ## Dữ liệu riêng cho phiên bản mới
 
-| Vị trí | Nội dung |
-| --- | --- |
-| `data/osint/osint.db` | Database của OSINT Workspace |
-| `data/osint/images/` | Ảnh của các lượt thu thập mới |
-| `data/osint/*.jsonl` | Snapshot xuất từ database mới |
+| Vị trí                       | Nội dung                                            |
+| ---------------------------- | --------------------------------------------------- |
+| `data/osint/osint.db`        | Database của OSINT Workspace                        |
+| `data/osint/images/`         | Ảnh của các lượt thu thập mới                       |
+| `data/osint/*.jsonl`         | Snapshot xuất từ database mới                       |
 | `data/osint/.ai-config.json` | Cấu hình gateway mới, key bảo vệ bằng Windows DPAPI |
-| `data/models/easyocr/` | Bộ model OCR dùng chung để tránh tải lại |
-| `fb_profile/` | Hồ sơ Chrome hiện có |
+| `data/models/easyocr/`       | Bộ model OCR dùng chung để tránh tải lại            |
+| `fb_profile/`                | Hồ sơ Chrome hiện có                                |
 
 Database `data/posts.db`, ảnh, bản sao lưu và cấu hình cũ được giữ nguyên. Dữ liệu cũ không tự nhập hoặc đổi nhãn. Có thể chủ động nhập bài cũ qua Nhập dữ liệu rồi phân tích lại bằng hợp đồng mới. Trong lần chuyển đổi này, cấu hình kết nối FreeLLMAPI hiện có được sao chép sang vùng mới để tiếp tục dùng, file cũ được giữ nguyên. Với bản cài đặt mới, nhập key trên giao diện hoặc đặt `FREELLMAPI_API_KEY` trong `.env`.
 
@@ -143,25 +142,30 @@ ID ở `show` và `history` là ID nội bộ của database hiện tại.
 
 ## Thành phần chính
 
-| Module | Vai trò |
-| --- | --- |
-| `fb_scraper/posts` | Thu thập bài viết bằng Playwright |
-| `fb_scraper/ocr` | OCR tiếng Việt và tiếng Anh |
+| Module                   | Vai trò                                                                   |
+| ------------------------ | ------------------------------------------------------------------------- |
+| `fb_scraper/posts`       | Thu thập bài viết bằng Playwright                                         |
+| `fb_scraper/ocr`         | OCR tiếng Việt và tiếng Anh                                               |
 | `fb_scraper/analysis/ai` | Chuẩn bị dữ liệu, hợp đồng JSON, kiểm tra bằng chứng, gateway và hàng đợi |
-| `fb_scraper/web` | Dashboard, thu thập, bài viết, phân tích và lịch sử |
+| `fb_scraper/web`         | Dashboard, thu thập, bài viết, phân tích và lịch sử                       |
 
 ## Cấu hình và bình luận
 
-Phân tích bình luận mặc định bật cho kết quả mới, tối đa 100 bình luận văn bản mỗi bài, có thể chọn 1–200.
+Trong **Cấu hình API → Phân tích và quyền riêng tư**, nhập số nguyên dương cho số bình luận tối đa mỗi bài và số ký tự tối đa mỗi yêu cầu.
+Mặc định là 100 bình luận và 12.000 ký tự. Hai giá trị dùng chung cho các kết nối.
+Bài viết, văn bản dán, OCR, phiên âm và bình luận dùng chung giới hạn ký tự. Model và gateway có giới hạn token riêng.
 Chỉ gửi bình luận nguyên vẹn vừa ngân sách ký tự còn lại, che thông tin liên hệ và bỏ trường tác giả.
 Ứng dụng đếm theo ID, hiển thị số đã đọc, số chưa đọc và loại trùng nội dung trước khi tính điểm bổ sung.
 Khi danh sách ID model trả về bị thiếu hoặc trùng, ứng dụng giữ kết quả bài và vô hiệu điểm bình luận.
 
 Kho tài liệu đối chiếu đã được gỡ: không còn trang quản lý, menu, mã nhập/duyệt/truy hồi, tùy chọn RAG hoặc các lệnh `kb-*`. Cấu hình RAG cũ bị vô hiệu hóa. Migration v15 gỡ các bảng KB và chỉ mục FTS; dữ liệu cũ nằm trong bản sao trước migration. Snapshot nằm sẵn trong kết quả AI lịch sử vẫn được giữ.
 
-Khi phân tích một bài, hàng đợi, bài đã chọn trong kho hoặc sau thu thập, chọn cấu hình kết nối cần dùng. Cấu hình được gắn vào yêu cầu, không phải đổi key mặc định để chuyển model. Hàng đợi ghi ID và phiên bản cấu hình; nếu kết nối bị sửa trong lúc tạm dừng, cần tạo lượt mới để tránh tiếp tục bằng key/model khác. Chế độ **Bài chưa phân tích** vẫn bỏ qua bài đã có kết quả, trừ khi bạn chọn thêm bài có nội dung thay đổi.
+Trong **Cấu hình API**, chọn một kết nối đã lưu và bấm **Đặt làm mặc định**.
+Tất cả lượt phân tích dùng model của kết nối này, bao gồm bài viết, bình luận,
+ảnh, video, các bài chọn trong Data và các lượt thu thập tự động.
+Nếu thay đổi kết nối hoặc model khi hàng đợi đang tạm dừng, hãy tạo lượt mới.
 
-Trang **Phân tích** dùng chung một lựa chọn cấu hình API. Với **Bài chưa phân tích** (mặc định)
+Với **Bài chưa phân tích** (mặc định)
 và **Toàn bộ**, bạn có thể chọn một lượt thu thập hoặc tất cả các lượt. **Toàn bộ** yêu cầu
 xác nhận trước khi bắt đầu, bỏ qua bộ nhớ đệm và lưu kết quả mới bên cạnh lịch sử cũ.
 Với **Một bài**, tìm theo nội dung, tác giả hoặc nhập mã dạng `#123`.
@@ -172,14 +176,11 @@ Chọn **Hủy lượt phân tích** ngay trên thẻ **Phân tích hàng loạt
 Sau khi xác nhận, hệ thống không gửi thêm bài. Yêu cầu đã gửi có thể hoàn tất và tính phí.
 Các kết quả đã lưu được giữ nguyên. Bài chưa xử lý có thể được chọn trong lượt mới.
 
-Trong **Cấu hình API → Default**, gán kết nối cho **Bài viết**, **Hình ảnh**, **Âm thanh và video**.
-Bài có nhiều loại nội dung ưu tiên model video, rồi ảnh, rồi văn bản. Bình luận dùng chung model với nội dung bài.
-Phân công bình luận riêng của phiên bản trước không còn được dùng cho phân tích bài.
-Ảnh và video trong luồng này được đọc qua OCR và phiên âm. Có thể gửi ảnh hoặc khung hình trực tiếp trong Media.
-Thay đổi phân công có hiệu lực từ lượt tiếp theo.
+OCR và phiên âm chạy cục bộ. Khi phân tích bài viết, model đọc phần văn bản trích xuất.
+Khi gửi trực tiếp ảnh hoặc khung hình từ **Media**, model mặc định cần hỗ trợ hình ảnh.
+Ứng dụng không tự chuyển sang model khác khi gặp lỗi.
 
 Các key tiếp tục được bảo vệ bằng Windows DPAPI và không được trả về trình duyệt hay lưu trong snapshot phân tích. Cấu hình hiện có được đọc tương thích và chỉ chuyển sang danh sách nhiều kết nối khi bạn lưu thay đổi. API tùy chỉnh cần hỗ trợ `chat/completions` và phản hồi JSON theo giao thức OpenAI.
-
 
 ## Văn bản video khi crawl và một bài viết cụ thể
 
@@ -187,8 +188,7 @@ Trong **Thu thập**, bật **Trích văn bản từ video trước khi phân t�
 
 Nguồn dùng blob/MSE được thử đọc URL video native từ dữ liệu đã có của đúng bài công khai. Hỗ trợ cả DASH tĩnh không có bảo vệ nội dung: tải hai luồng vào máy và ghép audio/video bằng PyAV, giữ bản nguồn cùng SHA-256. Không xử lý luồng có ContentProtection hoặc DRM. Nếu không lấy được tệp đầy đủ, ứng dụng báo phần media còn thiếu và chỉ phân tích caption/nguồn đã đọc được. Kết quả lưu mức độ bao phủ media và không mặc định đã xem toàn bộ video.
 
-Trong **Theo URL**, nhập một permalink công khai để thu thập/phân tích đúng bài đó. Có thể chọn cấu hình API, bật trích video, OCR và bình luận như lượt thông thường. Chế độ này dùng Playwright; không lấy bài được gợi ý thay thế. URL bài cụ thể cũng được nhận diện ở chế độ Tự nhận diện.
-
+Trong **Theo URL**, nhập một permalink công khai để thu thập/phân tích đúng bài đó. Có thể bật trích video, OCR và bình luận như lượt thông thường. Chế độ này dùng Playwright; không lấy bài được gợi ý thay thế. URL bài cụ thể cũng được nhận diện ở chế độ Tự nhận diện.
 
 ## Data
 
@@ -200,14 +200,22 @@ hiện **Cần phân tích lại**. Mặc định 10 bài/trang, có thể chọ
 Danh sách mặc định xếp theo thời gian thu thập mới nhất. Có thể đổi sang cũ nhất
 hoặc xếp theo tên tác giả A → Z hay Z → A. Bộ lọc áp dụng trên tất cả các trang.
 
-- **Mức độ** gồm Cảnh báo, Cần thêm bằng chứng, Bình thường.
+- **Mức độ** gồm Cảnh báo, Cần thêm bằng chứng, Bình thường và bộ lọc riêng cho bài Chưa đủ dữ liệu.
 - **Phân tích** gồm Đã phân tích, Chưa phân tích, Cần phân tích lại, Đã chấm điểm và Phân tích chưa có điểm.
 - **Đánh giá** lọc các kết quả còn hiệu lực theo trạng thái đã đánh giá, chưa đánh giá hoặc từng lựa chọn
   của người đánh giá. Chẳng hạn có thể tìm Cảnh báo giả hoặc Bỏ sót cảnh báo.
 - **Nguồn** giới hạn danh sách theo nguồn thu thập. Ô tìm kiếm tra nội dung, tên tác giả và tên nguồn.
 
+**Cần thêm bằng chứng** chỉ áp dụng khi có phát hiện
+cụ thể với điểm rủi ro lớn hơn 0 cần kiểm tra. Khi không có phát hiện như vậy,
+việc chưa rõ phạm vi Việt Nam hoặc độ tin cậy chung thấp tự nó không làm tăng rủi ro.
+Bài đủ nội dung được xếp **Bình thường** với 0 điểm. Bài thiếu văn bản, bị cắt,
+thiếu ngữ cảnh quan trọng hoặc có tiêu đề chưa được phần thân làm rõ sẽ hiện
+**Chưa đủ dữ liệu** và **Chưa thể chấm**. Chi tiết bài ghi lý do.
+Nếu người đọc thay đổi nhãn, cột kết quả vẫn ghi rõ điểm gốc của lần phân tích.
+
 Mở kết quả hiện hành để xác nhận, báo cảnh báo giả hoặc ghi nhận bài bị bỏ sót.
-Chạy `main.py foundation score-report` để so sánh các ngưỡng trên phản hồi cùng phiên bản.
+Chạy `main.py foundation score-report` để so sánh các ngưỡng trên phản hồi có cùng cấu hình chấm điểm.
 Để sửa lựa chọn, mở lại bài trong Data và bấm **Đổi đánh giá**.
 
 Bấm bài để mở `/posts/detail?post_id=<id>`. Bài chưa phân tích vẫn đọc được và có
@@ -227,19 +235,15 @@ hoặc nút thêm media trong chi tiết. Kết quả mới, lịch sử và tra
 đều ẩn các mục riêng về trích dẫn nguồn, câu hỏi và giới hạn phân tích.
 Bằng chứng gắn với từng phát hiện và dữ liệu gốc vẫn được giữ.
 
-
 ### Phản hồi 9Router dạng SSE
 
 Client yêu cầu `stream: false` và nhận cả JSON lẫn phản hồi `text/event-stream` từ gateway. Với SSE, ghép các delta của cùng một phản hồi, giữ model/usage/refusal/finish reason và chỉ đưa phản hồi đã có tín hiệu kết thúc sang bộ kiểm tra hợp đồng. Luồng đứt, dữ liệu sai dạng hoặc HTML không được lưu làm kết quả; hàng đợi tạm dừng khi gặp lỗi transport để tránh làm lỗi hàng loạt bài. HTTP 503 vẫn cần gateway/upstream phục hồi; lỗi trích dẫn vẫn phải sửa ở phản hồi model, không bỏ qua kiểm tra bằng chứng.
 
-
 ### Cấu hình kết nối và trạng thái tuyến
 
-Trang Cấu hình API hỗ trợ tối đa 50 kết nối riêng, hiển thị số đã lưu. Danh sách cuộn trong khối của nó khi dài và không đè phần phân công bên dưới. Thông tin trạng thái phân biệt thiếu key, đang tạm nghỉ và đã hết thời gian nghỉ; kiểm tra trạng thái này chỉ đọc dữ liệu cục bộ. Lỗi tạm nghỉ có số giây đếm ngược, không tự gửi lại yêu cầu model. Đổi key/model/endpoint chỉ xóa trạng thái tạm nghỉ của cấu hình tương ứng; không đổi model hoặc lấy key từ cấu hình khác.
-
+Trang Cấu hình API hỗ trợ tối đa 50 kết nối riêng, hiển thị số đã lưu. Danh sách dài có thanh cuộn riêng. Thông tin trạng thái phân biệt thiếu key, đang tạm nghỉ và đã hết thời gian nghỉ; kiểm tra trạng thái này chỉ đọc dữ liệu cục bộ. Lỗi tạm nghỉ có số giây đếm ngược, không tự gửi lại yêu cầu model. Đổi key/model/endpoint chỉ xóa trạng thái tạm nghỉ của cấu hình tương ứng; không đổi model hoặc lấy key từ cấu hình khác.
 
 Gateway HTTP 503 có `Retry-After` được xử lý như thời gian chờ thực tế của upstream (giây hoặc HTTP-date, tối đa 7 ngày). Circuit không rút ngắn thời gian chờ ba giờ thành một giờ; giao diện một bài và hàng đợi hiển thị đếm ngược, không tự gửi lại. Đã kiểm thử header 11.059 giây bằng gateway giả lập.
-
 
 ## Module Thu thập dùng chung
 
@@ -255,9 +259,9 @@ Các địa chỉ `/`, `/collect/sources`, `/collect/keywords`, `/history` tiế
 ## Thu thập tự động
 
 1. Mở **Thu thập → Nguồn theo dõi** để thêm Trang hoặc nhóm, hoặc **Từ khóa tìm kiếm** để thêm từ khóa. Bật mục muốn theo dõi.
-2. Mở **Cấu hình** để đặt giới hạn, công cụ, OCR, phiên âm video và model. Hai tab này mặc định chỉ thu thập. Các tùy chọn xử lý dùng cùng biểu mẫu với thu thập qua URL.
+2. Mở **Cấu hình** để đặt giới hạn, công cụ, OCR, phiên âm video và tùy chọn phân tích. Hai tab này mặc định chỉ thu thập. Các tùy chọn xử lý dùng cùng biểu mẫu với thu thập qua URL.
 3. Trong **Thu thập tự động**, bấm **Đặt lịch**, chọn một mục, nhập số phút, giờ hoặc ngày rồi bấm **Lưu lịch**. Lịch đầu tiên chạy sau khoảng đã chọn. Nút thu thập thủ công vẫn chạy các mục đang bật theo phạm vi đã chọn.
-4. Mỗi mục có một lịch riêng. Đặt lại lịch của cùng mục sẽ thay tùy chọn đã lưu bằng cấu hình trên màn hình. Nếu chọn Default, mỗi lượt lấy cấu hình hiện hành cho từng loại nội dung. Lịch chỉ lưu mã cấu hình và lựa chọn model, không sao chép API key.
+4. Mỗi mục có một lịch riêng. Đặt lại lịch của cùng mục sẽ thay tùy chọn đã lưu bằng cấu hình trên màn hình. Mỗi lượt dùng model mặc định khi bắt đầu. Lịch không lưu model hay API key.
 5. Xem lần chạy kế tiếp, tạm dừng, tiếp tục hoặc xóa lịch ngay trong thẻ lịch. Tắt theo dõi cũng tạm dừng lịch. Khi bật lại, bấm **Tiếp tục** để tính lại thời gian chờ. Xóa từ khóa sẽ xóa lịch tương ứng. Để dừng tác vụ đang chạy, dùng nút dừng ở **Lượt thu thập**.
 
 Máy chủ `main.py web` kiểm tra mỗi 10 giây, kể cả khi đóng tab giao diện. Giữ máy hoạt động và phiên Chrome sẵn sàng. Nếu ứng dụng nghỉ qua nhiều chu kỳ, mỗi lịch quá hạn chạy bù một lượt. Trong cùng máy chủ, các lượt chạy lần lượt. Khoảng lặp tính từ lúc bắt đầu lượt. **Lịch sử thu thập** đánh dấu các lượt tự động. Không cần chạy thêm `monitor --loop` cho cùng nguồn.

@@ -1,7 +1,7 @@
 # FBCollector — thiết kế chấm điểm cảnh báo
 
-**Phiên bản đang áp dụng** — `fbcollector-score-1.0`. Các trọng số ban đầu chưa được hiệu chỉnh trên mẫu đại diện.
-Định dạng lưu `editorial-alert-v1` được giữ để đọc dữ liệu cũ. Dùng `result.scoring.version` và `rules_sha256` để phân biệt phiên bản bộ điểm.
+Các trọng số ban đầu chưa được hiệu chỉnh trên mẫu đại diện.
+Hệ thống dùng `rules_sha256` để nhận biết cấu hình đã dùng khi chấm điểm.
 Các phân tích cũ không được tự chấm lại. Chọn phân tích lại từng bài để tạo bản mới.
 
 ## 1. Phạm vi đã thống nhất
@@ -70,9 +70,9 @@ Lời dẫn bị phản bác hoặc đưa tin cũng như bài ngoài phạm vi k
 ## 5. Thứ tự quyết định
 
 1. Loại lời được trích để phản bác và phần tường thuật thuần túy khỏi đánh giá quan điểm tác giả. Vẫn xét phần bình luận riêng của tác giả trong cùng bài.
-2. Giữ ở Cần thêm bằng chứng nếu kết luận phụ thuộc vào cáo buộc chưa kiểm chứng, media cần xác minh thủ công, phần đầu vào quan trọng chưa đọc hoặc mâu thuẫn chưa giải quyết.
+2. Chỉ chọn Cần thêm bằng chứng khi có phát hiện cụ thể với điểm rủi ro lớn hơn 0 cần kiểm tra. Nếu chưa có phát hiện và thiếu ngữ cảnh quan trọng, chọn Chưa đủ dữ liệu và để trống điểm rủi ro.
 3. Với các phát hiện còn lại, chọn Cảnh báo nếu điểm nền ≥ 75, C ≥ 85 và D ≥ 80. Chuyển phát hiện còn nghi vấn sang Cần thêm bằng chứng. Chọn Bình thường khi đã đủ dữ liệu và không có phát hiện cần xử lý.
-4. Tổng hợp theo trạng thái cao nhất trong các nhận định độc lập. Không lấy R từ câu này ghép với C của câu khác. Lưu phiên bản rule, điểm thành phần và lý do quyết định.
+4. Tổng hợp theo trạng thái cao nhất trong các nhận định độc lập. Không lấy R từ câu này ghép với C của câu khác. Lưu mã băm cấu hình, điểm thành phần và lý do quyết định.
 
 | Tình huống | Kết quả dự kiến |
 | --- | --- |
@@ -89,6 +89,7 @@ Lời dẫn bị phản bác hoặc đưa tin cũng như bài ngoài phạm vi k
 | --- | --- |
 | Cảnh báo | Cảnh báo chính xác / Cảnh báo giả |
 | Cần thêm bằng chứng | Nên cảnh báo / Bình thường |
+| Chưa đủ dữ liệu | Nên cảnh báo / Bình thường |
 | Bình thường | Chính xác / Bỏ sót cảnh báo |
 
 Chạy `main.py foundation score-report` để xem số cảnh báo giả, số bỏ sót, precision, recall, F1 và số bài cần thêm bằng chứng.
@@ -97,6 +98,6 @@ Bài cần thêm bằng chứng được tính là chưa phát cảnh báo. Đá
 Số liệu chỉ phản ánh mẫu đã đánh giá. Cần lấy mẫu ngẫu nhiên cả ba trạng thái để kiểm tra độ chính xác chung.
 Lệnh thử tăng hoặc giảm từng ngưỡng 5 điểm trên cùng các bài, không gọi API. Chỉ đề xuất khi đã có ít nhất 30 mẫu từ cả hai lớp,
 giảm cảnh báo giả và không tăng bỏ sót. Đây là ngưỡng kỹ thuật thử nghiệm, chưa phải bảo đảm về thống kê.
-Trước khi áp dụng cần kiểm tra trên một tập độc lập. Chỉnh `scoring.thresholds` và tăng `scoring.version` trong
+Trước khi áp dụng cần kiểm tra trên một tập độc lập. Chỉnh `scoring.thresholds` trong
 [editorial_rules.json](../config/editorial_rules.json) sau khi phê duyệt. Hệ thống không tự sửa cấu hình.
 

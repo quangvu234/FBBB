@@ -73,7 +73,9 @@ async function load() {
       if (alert?.decision && !record.stale && !legacy) {
         const outcome = reviewOutcome(alert.decision, record.human_review?.verdict);
         paintDecision(node, outcome);
-        if (!outcome.reviewed && alert.priority) priority.append(priorityPill(alert.priority));
+        if (!outcome.reviewed && alert.priority && alert.priority !== 'NONE') {
+          priority.append(priorityPill(alert.priority));
+        }
         return;
       }
       node.className = 'risk-pill unassessed';

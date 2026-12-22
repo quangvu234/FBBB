@@ -50,16 +50,9 @@ class JobManager:
                     "Đang có một lượt chạy hoặc đang dọn lượt cũ. Hãy chờ trạng thái Đã dừng."
                 )
             mode = config.get("analysis_mode", "none")
-            if mode == "ai":
-                from fb_scraper.analysis.ai import stages
-
-                config = {
-                    **config,
-                    "ai_stage_plan": stages.capture(config.get("ai_profile_id")) or False,
-                }
-            leased = collection_analysis.acquire(
-                mode, config.get("ai_model"), config.get("ai_profile_id")
-            )
+            leased = collection_analysis.acquire(mode)
+            if leased:
+                config = {**config, "_ai_connection": leased, "ai_model": leased["model"]}
             resources = tempfile.TemporaryDirectory(prefix="fb-worker-resources-")
             job = {
                 "id": uuid4().hex,
@@ -67,7 +60,7 @@ class JobManager:
                 "action": config.get("action", "collect"),
                 "analysis_mode": mode,
                 "ai_model": config.get("ai_model"),
-                "ai_profile_id": config.get("ai_profile_id"),
+                "ai_profile_id": leased["profile_id"] if leased else None,
                 "phase": "collect",
                 "schedule_id": config.get("schedule_id"),
                 "started_at": now(),

@@ -119,7 +119,7 @@ _SORTS = {
     "author_asc": f"{_AUTHOR} ASC,{_NEWEST}",
     "author_desc": f"{_AUTHOR} DESC,{_NEWEST}",
 }
-_LEVELS = {"ALERT", "CONTEXT_REVIEW", "NO_ALERT"}
+_LEVELS = {"ALERT", "CONTEXT_REVIEW", "NO_ALERT", "INSUFFICIENT_DATA"}
 _ANALYSIS_FILTERS = {
     "analysed": "ai_id IS NOT NULL",
     "unanalysed": "ai_id IS NULL",
@@ -232,7 +232,7 @@ def contents(params):
             query
             + """SELECT id AS post_id,post_key,author,substr(content,1,200) AS preview,
             source_id,source_label,posted_at,collected_at,ai_id AS assessment_id,ai_at AS analyzed_at,
-            ai_model,ai_current,ai_latest,scoring_version,reviewed,review_verdict AS review_status,level,
+            ai_model,ai_current,ai_latest,reviewed,review_verdict AS review_status,level,
             CASE WHEN level IS NOT NULL THEN original_decision END AS original_level,
             CASE WHEN level IS NOT NULL THEN risk_score END AS risk_score,
             CASE WHEN level IS NOT NULL THEN confidence_score END AS confidence_score,

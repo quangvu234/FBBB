@@ -39,6 +39,7 @@
           <option value="">Tất cả mức độ</option>
           <option value="ALERT">Cảnh báo</option>
           <option value="CONTEXT_REVIEW">Cần thêm bằng chứng</option>
+          <option value="INSUFFICIENT_DATA">Chưa đủ dữ liệu</option>
           <option value="NO_ALERT">Bình thường</option>
         </select>
         <select id="queue-review" aria-label="Trạng thái đánh giá">
@@ -92,9 +93,6 @@
             <strong id="bulk-count">0</strong>
             bài
           </span>
-          <select id="bulk-profile" aria-label="Cấu hình API cho bài đã chọn">
-            <option value="">Default</option>
-          </select>
           <button
             id="bulk-analyze"
             class="primary-button"

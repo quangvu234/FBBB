@@ -6,7 +6,7 @@ let configured = false,
   working = false,
   state = { status: 'idle' },
   onChange = () => {},
-  profiles = [];
+  activeProfile = null;
 export const analysisScope = () => document.querySelector('[name="ai-scope"]:checked').value;
 const queueScope = () => analysisScope() === 'all' ? 'all' : 'pending';
 let startRequest = null;
@@ -108,9 +108,9 @@ function paint() {
   $('ai-batch-cancel').disabled = working;
   $('ai-batch-pause').hidden = !active() || cancelling;
   $('ai-batch-pause').disabled = working || state.status === 'pausing';
-  const savedConfigured = state.profile_id
-    ? profiles.find((row) => row.id === state.profile_id)?.configured
-    : configured;
+  const savedConfigured = configured && (!state.profile_id ||
+    (state.profile_id === activeProfile?.profile_id &&
+      (!state.profile_revision || state.profile_revision === activeProfile.profile_revision)));
   $('ai-batch-resume').hidden =
     state.requires_new_run || state.status !== 'paused' || !state.pending;
   $('ai-batch-resume').disabled = !savedConfigured || dirty || working;
@@ -131,11 +131,9 @@ function paint() {
     : (state.scope === 'all' ? 'Toàn bộ bài' : 'Bài chưa phân tích') + ' · ' + origin;
   $('ai-batch-scope').textContent =
     scopeLabel +
-    (state.stage_plan
-      ? ' · Default'
-      : state.profile_name
-        ? ' · Cấu hình: ' + state.profile_name
-        : '') +
+    (state.model ? ' · ' + state.model : '') +
+    (!savedConfigured && state.profile_id && (state.pending || state.failed) && !active()
+      ? ' · Hãy kiểm tra cấu hình mặc định trước khi tiếp tục.' : '') +
     (state.include_stale ? ' · Gồm bài cần cập nhật' : '');
   $('ai-batch-progress').max = Math.max(1, state.total || 0);
   $('ai-batch-progress').value = state.processed || 0;
@@ -181,8 +179,8 @@ function paint() {
     errors.append(row);
   }
 }
-export function configureBatch(ready, changed, connections) {
-  profiles = connections;
+export function configureBatch(ready, changed, profile) {
+  activeProfile = profile;
   configured = ready;
   dirty = changed;
   paint();
@@ -219,12 +217,10 @@ export function refreshSelection() {
 function startBatch() {
   if ($('ai-batch-start').disabled) return;
   const all = queueScope() === 'all';
-  const profileId = $('ai-profile-picker').value;
   const payload = {
     scope: queueScope(),
     run_id: selectedRun ? Number(selectedRun) : null,
     include_stale: !all && includeStale,
-    ...(profileId ? { profile_id: profileId } : {}),
   };
   const replacing = state.status === 'paused' && state.pending;
   if (!all && !replacing) return submit('start', payload);

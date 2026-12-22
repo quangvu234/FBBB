@@ -192,13 +192,11 @@ def checked(parsed, segments, context, plan, catalog):
         "analysis_version": plan["protocol"],
         "intent": "other",
         "topics": ["public_policy" if value["scope"] == "in_scope" else "other"],
-        "suggested_label": rules["label_to_suggested"][alert["decision"]],
         "reason": value["summary"] + "\n" + alert["reason"],
         "claims": claims,
         "evidence": flat,
         "missing_information": value["reviewer_questions"],
         "priority_policy": {
-            "version": value["scoring"]["version"],
             "rules_sha256": plan["rules_sha256"],
             "model_proposal": None,
             "computed_by": "backend",

@@ -4,32 +4,17 @@ import { loadAIHistory, renderAIResult } from './ai-result.js';
 import { analysisScope, batchActive, configureBatch, initBatch, loadBatch, refreshSelection } from './ai-batch.js';
 
 const base = '/api/analysis/ai/';
-let configured = false,
-  dirty = false,
+let connection = null,
   busy = false,
-  loadingConfig = true,
-  keySource = 'none',
-  historyRequest = 0;
-let postOffset = 0,
+  historyRequest = 0,
+  postOffset = 0,
   postTotal = 0,
   selectedPost = null,
-  hasHistory = false,
-  configInitialized = false;
-let providerProfiles = [],
-  connectionProfiles = [],
-  selectedConnection = null,
-  creatingConnection = false;
-let autoStages = null,
-  compatible = false;
+  hasHistory = false;
 let circuitTimer = null;
 addEventListener('pagehide', () => clearInterval(circuitTimer), { once: true });
-const aiName = () =>
-  ({ '9router': '9Router', openai: 'OpenAI compatible', freellmapi: 'FreeLLMAPI' })[
-    $('ai-provider').value
-  ] || 'AI';
 function runLabel() {
-  const action = hasHistory ? 'Phân tích lại' : 'Phân tích';
-  return autoStages ? action + ' · Default' : action;
+  return hasHistory ? 'Phân tích lại' : 'Phân tích';
 }
 function showScope() {
   const single = analysisScope() === 'single';
@@ -53,41 +38,9 @@ function followAnchor() {
     document.querySelector('[name="ai-scope"][value="pending"]').checked = true;
     changeScope();
   }
-  if (location.hash === '#connection') {
-    $('ai-connection').open = true;
-    $('ai-connection').scrollIntoView({ block: 'start' });
-  }
-}
-function providerHelp() {
-  const router = $('ai-provider').value === '9router';
-  if ($('ai-provider').value === 'openai') {
-    $('ai-key-label').textContent = 'API key của kết nối';
-    $('ai-endpoint-help').textContent =
-      'Nhập Base URL của API tương thích OpenAI. Dùng HTTPS hoặc địa chỉ cục bộ.';
-    $('ai-model-help').textContent =
-      'Nhập đúng ID model của API này hoặc kiểm tra kết nối để lấy danh sách model.';
-    return;
-  }
-  $('ai-key-label').textContent = router ? 'API key 9Router' : 'Unified API key FreeLLMAPI';
-  $('ai-endpoint-help').textContent = router
-    ? '9Router cục bộ: http://127.0.0.1:20128/v1. Với máy chủ riêng, nhập địa chỉ HTTPS kết thúc bằng /v1.'
-    : 'Sao chép từ Keys → Unified API key trong FreeLLMAPI.';
-  $('ai-model-help').textContent = router
-    ? 'Nhập đúng ID model hoặc tên combo đã tạo trong 9Router. Lưu kết nối rồi bấm Kiểm tra kết nối để lấy danh sách model.'
-    : 'Dùng auto, auto:osint-fast, auto:osint-deep hoặc ID model trong FreeLLMAPI.';
 }
 function status(text) {
   $('ai-status').textContent = text;
-}
-function paintModels(models) {
-  const ids = [...new Set(models.filter((model) => typeof model === 'string'))];
-  $('ai-available-models').replaceChildren(...ids.map((model) => new Option(model, model)));
-  $('ai-model-picker').replaceChildren(
-    new Option('Chọn model từ gateway…', ''),
-    ...ids.map((model) => new Option(model, model)),
-  );
-  $('ai-model-picker').hidden = !ids.length;
-  $('ai-model-picker').value = ids.includes($('ai-model').value) ? $('ai-model').value : '';
 }
 async function analyzeAI(request) {
   clearInterval(circuitTimer);
@@ -115,111 +68,24 @@ async function analyzeAI(request) {
     throw error;
   }
 }
-function connectionReady() {
-  return (
-    compatible &&
-    (configured ||
-      (autoStages &&
-        Object.entries(connectionProfiles.stageAssignments || {}).some(
-          ([key, id]) =>
-            key !== 'comments' && connectionProfiles.find((row) => row.id === id)?.configured,
-        )))
-  );
-}
 function updateRun() {
-  const running = batchActive();
   const missingPost = $('ai-mode').value !== 'paste' && !Number($('ai-post').value);
-  $('ai-profile-picker').disabled = busy || running || loadingConfig;
-  $('ai-run').disabled = missingPost || !connectionReady() || dirty || busy || running;
-  $('ai-dirty').hidden = !dirty;
-  $('ai-config')
-    .querySelectorAll('input,select,button')
-    .forEach((control) => {
-      control.disabled = busy || running || loadingConfig;
-    });
-  $('ai-clear-key').disabled = keySource !== 'local' || dirty || busy || running;
-  $('ai-test').disabled = !configured || dirty || busy || running;
+  $('ai-run').disabled = missingPost || !connection?.configured || busy || batchActive();
   updatePages(Math.floor(postOffset / 50) + 1, Math.ceil(postTotal / 50), busy);
-  configureBatch(
-    connectionReady(), dirty || busy || !compatible || loadingConfig, connectionProfiles,
-  );
+  configureBatch(Boolean(connection?.configured), busy || !connection, connection);
 }
 function paintConfig(data) {
-  compatible = data.analysis_profile === 'editorial-alert-v1';
-  if (!compatible) {
-    $('ai-profile').hidden = false;
-    $('ai-profile').textContent =
-      'Phiên bản máy chủ không khớp. Hãy khởi động lại FBCollector rồi tải lại trang.';
-    updateRun();
-    return;
-  }
-  loadingConfig = false;
-  dirty = false;
-  configured = data.configured;
-  keySource = data.key_source;
-  creatingConnection = false;
-  connectionProfiles = data.connection_profiles?.items || [];
-  connectionProfiles.stageAssignments = data.connection_profiles?.stage_assignments || {};
-  if (autoStages === null)
-    autoStages =
-      location.hash !== '#connection' &&
-      Object.values(connectionProfiles.stageAssignments).some(Boolean);
-  selectedConnection = autoStages ? null : data.profile_id || null;
-  $('ai-profile-picker').replaceChildren(
-    new Option('Default', ''),
-    ...connectionProfiles.map((row) => new Option(row.name + ' · ' + row.model, row.id)),
-  );
-  $('ai-profile-picker').value = selectedConnection || '';
-  $('ai-connection').hidden = autoStages === true;
-  $('ai-profile').hidden = connectionReady();
-  $('ai-profile').textContent = 'Chọn cấu hình đã có API key hoặc mở Quản lý để thiết lập kết nối.';
-  providerProfiles = data.providers || [];
-  $('ai-provider').value = data.provider || 'freellmapi';
-  providerHelp();
-  if (!configInitialized) {
-    $('ai-connection').open = !configured || location.hash === '#connection';
-    configInitialized = true;
-  }
-  $('ai-connection-model').textContent = configured
-    ? 'Đang dùng ' + aiName() + ' · ' + data.model + ' · Mở để thay đổi'
-    : 'Chưa có kết nối · nhập thông tin bên dưới';
-  $('ai-limit').value = data.max_input_chars;
-  $('ai-timeout').value = data.timeout;
-  $('ai-base-url').value = data.base_url;
-  $('ai-model').value = data.model;
-  $('ai-redact').checked = data.redact_contacts;
-  $('ai-comments').checked = data.include_author_comments;
-  $('ai-comment-sentiment').checked = data.comment_sentiment_enabled !== false;
-  $('ai-comment-limit').value = data.comment_sentiment_max_comments || 100;
-  $('ai-gate').checked = data.gate_enabled;
-  $('ai-key-help').textContent =
-    'Lưu cục bộ: ' + data.key_storage + '. Key không được trả lại trình duyệt.';
-  paintModels(data.models);
-  $('ai-key').value = '';
-  $('ai-key').placeholder = configured ? 'Đã có key · để trống để giữ' : 'Nhập API key ' + aiName();
-  $('ai-run').textContent = runLabel();
-  status(
-    autoStages
-      ? 'Model được chọn theo loại nội dung. Bình luận được xử lý trong cùng yêu cầu.'
-      : configured
-        ? 'Đã cấu hình ' +
-          aiName() +
-          ' (' +
-          (keySource === 'environment' ? 'biến môi trường' : 'lưu trên máy') +
-          ').'
-        : 'Chưa có API key ' + aiName() + '.',
-  );
+  const unchanged = connection?.profile_id === data.profile_id && connection?.profile_revision === data.profile_revision;
+  connection = data;
+  $('ai-connection-model').textContent = data.model;
+  if (!unchanged) status(data.configured ? '' : 'Hãy lưu API key trong cấu hình mặc định để phân tích.');
   updateRun();
 }
 function payload() {
-  if ($('ai-mode').value === 'paste')
-    return {
-      text: $('ai-text').value,
-      ...(selectedConnection ? { profile_id: selectedConnection } : {}),
-    };
+  if ($('ai-mode').value === 'paste') return { text: $('ai-text').value };
   const id = Number($('ai-post').value);
   if (!id) throw new Error('Hãy chọn một bài đã thu thập.');
-  return { post_id: id, ...(selectedConnection ? { profile_id: selectedConnection } : {}) };
+  return { post_id: id };
 }
 async function act(button, callback) {
   if (busy) return;
@@ -322,26 +188,6 @@ export async function loadAIPage() {
   followAnchor();
 }
 export function initAIPage() {
-  $('ai-profile-picker').addEventListener('change', () => {
-    const identity = $('ai-profile-picker').value,
-      previous = selectedConnection,
-      previousAuto = autoStages;
-    autoStages = !identity;
-    act($('ai-profile-picker'), async () => {
-      try {
-        paintConfig(
-          await api(
-            base + 'config' + (identity ? '?' + new URLSearchParams({ profile_id: identity }) : ''),
-          ),
-        );
-        await showHistory();
-      } catch (error) {
-        autoStages = previousAuto;
-        $('ai-profile-picker').value = selectedConnection || previous || '';
-        throw error;
-      }
-    });
-  });
   selectedPost = Number(new URLSearchParams(location.search).get('selected')) || null;
   const initial = selectedPost && location.hash !== '#batch' ? 'single' : 'pending';
   for (const choice of document.querySelectorAll('[name="ai-scope"]')) {
@@ -350,90 +196,13 @@ export function initAIPage() {
   }
   showScope();
   addEventListener('hashchange', followAnchor);
+  addEventListener('focus', () => {
+    if (!busy) api(base + 'config').then(paintConfig).catch((error) => toast(error.message));
+  });
   initBatch((_active, finished) => {
     updateRun();
     if (finished) showHistory().catch((error) => toast(error.message));
   });
-  $('ai-config').addEventListener('input', () => {
-    dirty = true;
-    updateRun();
-  });
-  $('ai-provider').addEventListener('change', () => {
-    const id = $('ai-provider').value,
-      existing = connectionProfiles.find((item) => item.provider === id),
-      profile = existing || providerProfiles.find((item) => item.id === id);
-    selectedConnection = existing?.id || null;
-    creatingConnection = !existing;
-    $('ai-base-url').value =
-      profile?.base_url ||
-      (id === '9router' ? 'http://127.0.0.1:20128/v1' : 'http://127.0.0.1:31415/v1');
-    $('ai-model').value = profile?.model || 'auto';
-    $('ai-key').value = '';
-    paintModels([]);
-    $('ai-key').placeholder = profile?.configured
-      ? 'Đã có key riêng của ' + aiName() + ' · để trống để giữ'
-      : 'Nhập API key ' + aiName();
-    dirty = true;
-    providerHelp();
-    updateRun();
-    status('Đang chọn ' + aiName() + '. Lưu cấu hình trước khi kiểm tra hoặc phân tích.');
-  });
-  $('ai-model-picker').addEventListener('change', () => {
-    if (!$('ai-model-picker').value) return;
-    $('ai-model').value = $('ai-model-picker').value;
-    dirty = true;
-    updateRun();
-    status('Đã chọn model ' + $('ai-model').value + '. Bấm Lưu cấu hình trước khi phân tích.');
-  });
-  $('ai-config').addEventListener('submit', (event) => {
-    event.preventDefault();
-    act(event.submitter, async () => {
-      const settings = {
-        provider: $('ai-provider').value,
-        base_url: $('ai-base-url').value,
-        api_key: $('ai-key').value,
-        model: $('ai-model').value,
-        ...(selectedConnection ? { profile_id: selectedConnection } : {}),
-        max_input_chars: Number($('ai-limit').value),
-        timeout: Number($('ai-timeout').value),
-        redact_contacts: $('ai-redact').checked,
-        include_author_comments: $('ai-comments').checked,
-        comment_sentiment_enabled: $('ai-comment-sentiment').checked,
-        comment_sentiment_max_comments: Number($('ai-comment-limit').value),
-        gate_enabled: $('ai-gate').checked,
-      };
-      let identity = selectedConnection;
-      if (creatingConnection) {
-        const created = await api(base + 'profiles', {
-          ...settings,
-          name: aiName(),
-          action: 'save',
-        });
-        identity = created.saved_id;
-      } else await api(base + 'config', settings);
-      if (identity) await api(base + 'profiles', { action: 'activate', id: identity });
-      paintConfig(await api(base + 'config'));
-      toast('Đã lưu cấu hình ' + aiName() + '.');
-    });
-  });
-  $('ai-test').addEventListener('click', (event) =>
-    act(event.currentTarget, async () => {
-      const data = await api(
-        base + 'test',
-        selectedConnection ? { profile_id: selectedConnection } : {},
-      );
-      status(data.message);
-      paintModels(data.models);
-    }),
-  );
-  $('ai-clear-key').addEventListener('click', (event) =>
-    act(event.currentTarget, async () => {
-      paintConfig(
-        await api(base + 'clear-key', selectedConnection ? { profile_id: selectedConnection } : {}),
-      );
-      toast('Đã xóa key lưu cục bộ.');
-    }),
-  );
   $('ai-mode').addEventListener('change', () => {
     const paste = $('ai-mode').value === 'paste';
     $('ai-saved').hidden = paste;
@@ -458,7 +227,6 @@ export function initAIPage() {
   });
   $('ai-preview').addEventListener('click', (event) =>
     act(event.currentTarget, async () => {
-      if (dirty) throw new Error('Hãy lưu cấu hình trước khi xem trước.');
       const data = await api(base + 'preview', payload()),
         root = $('ai-preview-result');
       root.hidden = false;
@@ -468,7 +236,7 @@ export function initAIPage() {
           'h3',
           '',
           'Nội dung sẽ gửi · ' +
-            data.characters +
+            (data.characters + (data.comment_sentiment_input?.characters || 0)) +
             ' ký tự' +
             (data.truncated ? ' · Đã cắt bớt' : ''),
         ),
@@ -500,7 +268,7 @@ export function initAIPage() {
     event.preventDefault();
     if (analysisScope() !== 'single') return;
     act($('ai-run'), async () => {
-      if (dirty || !connectionReady()) throw new Error('Hãy lưu cấu hình và API key trước.');
+      if (!connection?.configured) throw new Error('Hãy lưu cấu hình và API key trước.');
       historyRequest++;
       $('ai-run').textContent = 'Đang phân tích…';
       try {
@@ -523,7 +291,7 @@ export function initAIPage() {
           record.cached
             ? 'Đã dùng kết quả có sẵn.'
             : 'Đã nhận kết quả từ ' +
-                (record.config_snapshot?.profile_name || record.provider || aiName()) +
+                (record.config_snapshot?.profile_name || record.provider || 'API') +
                 '. Mở bài để xem nội dung và bằng chứng.',
         );
       } finally {

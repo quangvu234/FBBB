@@ -15,8 +15,8 @@ Cập nhật ngày 22/12/2026 cho schema v18. Đường dẫn bên dưới tính
 | Âm thanh/video | Nhập media cục bộ hoặc tải video công khai khi crawl; phiên âm bằng faster-whisper, lấy mẫu khung hình và OCR; tác vụ chạy ở tiến trình riêng, AI chờ văn bản hoàn tất. |
 | Bằng chứng | Trích dẫn nguồn đã lưu, gắn media/đoạn phiên âm/thời điểm/khung hình/bbox khi có dữ liệu tương ứng. |
 | AI | Phân tích nội dung, tiêu đề, ngữ cảnh, bằng chứng và cảnh báo theo tiêu chí; các kết quả cũ vẫn đọc được. |
-| Cấu hình API | Nhiều kết nối 9Router, FreeLLMAPI, API tương thích OpenAI; Base URL/key/model riêng; phân công model theo bài viết, bình luận, ảnh và video. |
-| Hàng đợi | Phân tích bài chưa có kết quả theo lượt crawl, toàn bộ hoặc bài được chọn; tạm dừng/tiếp tục/thử lại; giữ phân công và phiên bản cấu hình lúc bắt đầu. |
+| Cấu hình API | Nhiều kết nối 9Router, FreeLLMAPI, API tương thích OpenAI; Base URL/key/model riêng; một model mặc định cho mọi tác vụ phân tích. |
+| Hàng đợi | Phân tích bài chưa có kết quả theo lượt crawl, toàn bộ hoặc bài được chọn; tạm dừng/tiếp tục/thử lại; kiểm tra cấu hình mặc định khi tiếp tục. |
 | Thái độ bình luận | Gọi AI riêng, thống kê tích cực/tiêu cực/trung lập/chưa rõ trên phần đã đọc, công khai số bình luận chưa xử lý. |
 | Truy vết | Raw bất biến, fingerprint văn bản/ảnh/âm thanh, bản media theo hash, model/prompt/cấu hình và log token/quota của lần gọi. |
 | Đánh giá chất lượng | Tạo tập chờ gán nhãn, xuất phiếu cho người gán nhãn, gộp phiếu và đo precision/recall trên mẫu đã xác nhận. |
@@ -39,7 +39,7 @@ Mỗi lựa chọn gắn với lần phân tích hiện hành và được lưu 
 | Bài, bình luận, ảnh | `posts/collector.py`, `posts/reader.py` | `storage/post_store.py`, `storage/comment_store.py`, `storage/media_store.py` |
 | Phiên âm, OCR khung hình | `media/jobs.py` | `media/worker.py`, `media/engine.py` |
 | Phân tích ảnh và video độc lập | `web/media_api.py` | `media/visual_analysis.py` |
-| API, giới hạn, chọn model | `analysis/ai/config.py`, `profiles.py`, `stages.py` | `client.py`, `routing.py`, `transport_response.py` |
+| API, giới hạn, chọn model | `analysis/ai/config.py`, `profiles.py` | `client.py`, `routing.py`, `transport_response.py` |
 | Phân tích từng bài và sau thu thập | `web/api/ai.py`, `web/collection/analysis.py` | `analysis/ai/service.py` |
 | Phân tích hàng loạt | `analysis/ai/batch_scope.py` | `analysis/ai/batch.py` |
 | Tổng quan và bộ lọc | `web/dashboard/assessments.py` | `web/dashboard/service.py`, `web/work_queues.py` |

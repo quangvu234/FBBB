@@ -43,8 +43,6 @@ def parser():
     baseline.add_argument("--media-dataset")
     lexicon = commands.add_parser("queries")
     lexicon.add_argument("--lexicon")
-    routes = commands.add_parser("routes")
-    routes.add_argument("--configure", type=Path)
     commands.add_parser("model-metrics")
     backup = commands.add_parser("backup")
     backup.add_argument("--destination", required=True)
@@ -131,14 +129,6 @@ def dispatch(db, args):
         from fb_scraper.analysis.search_strategy import load, queries
 
         return queries(load(args.lexicon))
-    if args.command == "routes":
-        from fb_scraper.analysis.ai import routing
-
-        return (
-            routing.configure(json.loads(args.configure.read_text(encoding="utf-8")))
-            if args.configure
-            else routing.public()
-        )
     if args.command == "model-metrics":
         cursor = db.execute(
             "SELECT day,route_id,status,count(*) AS calls,sum(total_tokens) AS known_tokens,"

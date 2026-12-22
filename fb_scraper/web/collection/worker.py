@@ -150,24 +150,15 @@ async def collect(config, *, commands=None):
                     from fb_scraper.web.collection.videos import prepare
 
                     await prepare(
-                        db, context, run, emit, frame_ocr=config.get("video_frame_ocr", False)
+                        db, context, run, emit,
+                        frame_ocr=config.get("video_frame_ocr", False),
+                        ocr_mode=config.get("video_ocr_mode", "balanced"),
                     )
             from fb_scraper.web.collection.analysis import analyze
 
-            selected = (
-                {"profile_id": config["ai_profile_id"]}
-                if config.get("ai_profile_id") is not None
-                else {}
-            )
-            if "ai_stage_plan" in config:
-                selected["stage_plan"] = config["ai_stage_plan"]
             await analyze(
-                db,
-                run,
-                config.get("analysis_mode", "none"),
-                emit,
-                model=config.get("ai_model"),
-                **selected,
+                db, run, config.get("analysis_mode", "none"), emit,
+                connection=config.get("_ai_connection"),
             )
     except asyncio.CancelledError:
         cancelled = True

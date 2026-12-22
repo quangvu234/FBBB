@@ -10,12 +10,10 @@
         </div>
       </fieldset>
       <div class="ai-plan-fields">
-        <div class="ai-connection-picker">
-          <label for="ai-profile-picker">Cấu hình API</label>
-          <div>
-            <select id="ai-profile-picker" disabled></select>
-            <a href="/ai-config">Quản lý</a>
-          </div>
+        <div class="ai-default-model">
+          <span class="muted">Model mặc định</span>
+          <strong id="ai-connection-model">Đang tải…</strong>
+          <a href="/ai-config">Cấu hình API</a>
         </div>
         <div id="ai-run-picker">
           <label for="ai-batch-run">Lượt thu thập</label>
@@ -24,98 +22,7 @@
           </select>
         </div>
       </div>
-      <details id="ai-connection" class="panel card ai-connection">
-        <summary>
-          <strong>Cấu hình kết nối API</strong>
-          <span id="ai-connection-model" class="muted">Đang kiểm tra cấu hình…</span>
-        </summary>
-        <p id="ai-status" class="ai-status" role="status">Đang đọc cấu hình…</p>
-        <form id="ai-config" class="ai-form" autocomplete="off">
-          <label for="ai-provider">Gateway AI</label>
-          <select id="ai-provider">
-            <option value="freellmapi">FreeLLMAPI</option>
-            <option value="9router">9Router</option>
-            <option value="openai">OpenAI compatible</option>
-          </select>
-          <label for="ai-base-url">OpenAI base URL</label>
-          <input
-            id="ai-base-url"
-            type="url"
-            value="http://127.0.0.1:31415/v1"
-            spellcheck="false"
-            required
-          />
-          <p id="ai-endpoint-help" class="muted">Sao chép địa chỉ API và key từ gateway bạn dùng.</p>
-          <label id="ai-key-label" for="ai-key">API key của gateway</label>
-          <input
-            id="ai-key"
-            name="api_key"
-            type="password"
-            autocomplete="new-password"
-            spellcheck="false"
-            placeholder="Nhập Unified API key"
-          />
-          <p class="muted" id="ai-key-help">
-            Key chỉ được gửi tới backend cục bộ, không trả lại trình duyệt.
-          </p>
-          <label for="ai-model">Model hoặc profile</label>
-          <input id="ai-model" value="auto" list="ai-available-models" spellcheck="false" required />
-          <datalist id="ai-available-models"></datalist>
-          <select id="ai-model-picker" aria-label="Chọn model từ gateway" hidden>
-            <option value="">Chọn model từ gateway…</option>
-          </select>
-          <p id="ai-model-help" class="muted">
-            Lưu kết nối rồi bấm Kiểm tra kết nối để lấy danh sách model.
-          </p>
-          <details>
-            <summary>Tùy chọn gửi dữ liệu</summary>
-            <div class="ai-form">
-              <label class="ai-checkbox">
-                <input id="ai-redact" type="checkbox" checked />
-                Che SĐT, email, STK có tiền tố; link chỉ giữ tên miền
-              </label>
-              <label class="ai-checkbox">
-                <input id="ai-comments" type="checkbox" checked />
-                Kèm bình luận khớp URL tài khoản tác giả và chữ OCR của chúng
-              </label>
-              <label class="ai-checkbox">
-                <input id="ai-comment-sentiment" type="checkbox" checked />
-                Kèm phân tích thái độ bình luận
-              </label>
-              <label for="ai-comment-limit">Số bình luận văn bản tối đa mỗi bài</label>
-              <input id="ai-comment-limit" type="number" min="1" max="200" value="100" required />
-              <p class="muted">
-                Chỉ gửi các bình luận vừa giới hạn ký tự còn lại của bài. Mỗi bài dùng một lượt phân tích.
-              </p>
-              <label class="ai-checkbox">
-                <input id="ai-gate" type="checkbox" checked />
-                Kiểm tra chất lượng đầu vào trước khi phân tích tự động
-              </label>
-              <label for="ai-limit">Giới hạn ký tự mỗi yêu cầu</label>
-              <input
-                id="ai-limit"
-                type="number"
-                min="2000"
-                max="20000"
-                step="1000"
-                value="12000"
-                required
-              />
-              <label for="ai-timeout">Thời gian chờ (giây)</label>
-              <input id="ai-timeout" type="number" min="5" max="90" value="90" required />
-            </div>
-          </details>
-          <button type="submit" class="primary-button">Lưu cấu hình</button>
-          <button id="ai-test" type="button" class="secondary-button">Kiểm tra kết nối</button>
-          <button id="ai-clear-key" type="button" class="text-button">Xóa key đã lưu</button>
-        </form>
-        <p class="muted">
-          Kiểm tra kết nối chỉ đọc danh sách model. Khi bấm phân tích, gateway đã chọn chuyển văn bản
-          đến nhà cung cấp bạn cấu hình. Hãy xem trước dữ liệu sẽ gửi.
-        </p>
-      </details>
-      <p id="ai-profile" class="muted" hidden></p>
-      <p id="ai-dirty" class="muted" hidden>Bạn đã đổi cấu hình. Hãy lưu trước khi phân tích.</p>
+      <p id="ai-status" class="ai-status" role="status"></p>
       <div id="ai-many" class="ai-form">
         <label id="ai-stale-option" class="ai-checkbox">
           <input id="ai-batch-include-stale" type="checkbox" />
@@ -163,7 +70,6 @@
             <textarea
               id="ai-text"
               rows="7"
-              maxlength="20000"
               placeholder="Dán nội dung bài viết…"
             ></textarea>
             <p class="muted">

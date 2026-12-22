@@ -164,26 +164,6 @@
   }
 }
 
-.ai-connection > summary {
-  cursor: pointer;
-  line-height: 1.6;
-  padding: 6px 0;
-}
-.ai-connection > summary strong {
-  display: inline;
-  font-size: 16px;
-}
-.ai-connection > summary span {
-  display: block;
-  margin: 4px 0 0 18px;
-  font-size: 13px;
-}
-.ai-connection[open] > summary {
-  margin-bottom: 16px;
-}
-.ai-connection #ai-config {
-  max-width: 760px;
-}
 .ai-batch-body {
   display: grid;
   gap: 12px;
@@ -199,30 +179,6 @@
   background: var(--surface-alt, #edf2ff);
 }
 
-/* Keep the task and the decision visible; expand supporting detail when needed. */
-body .ai-layout .ai-connection {
-  padding: 12px 20px;
-  border-radius: 12px;
-  box-shadow: none;
-}
-.ai-connection > summary {
-  font-size: 13px;
-}
-.ai-connection > summary strong {
-  font-size: 13px;
-  font-weight: 600;
-}
-.ai-connection > summary span {
-  display: inline;
-  margin-left: 12px;
-  font-size: 12px;
-}
-.ai-connection[open] {
-  padding-bottom: 20px;
-}
-.ai-connection[open] > summary {
-  margin-bottom: 12px;
-}
 .ai-layout .ai-workspace {
   gap: 20px;
 }
@@ -275,7 +231,14 @@ body .ai-layout .ai-connection {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
   gap: 16px 28px;
 }
-.ai-plan-fields .ai-connection-picker,
+.ai-default-model {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ai-default-model a {
+  justify-self: start;
+}
+.ai-plan-fields .ai-default-model,
 #ai-run-picker {
   display: grid;
   gap: 8px;
@@ -327,8 +290,7 @@ body .ai-layout .ai-connection {
   display: grid;
   gap: 12px;
 }
-#ai-analyze > .ai-actions,
-#ai-dirty {
+#ai-analyze > .ai-actions {
   grid-column: 1/-1;
 }
 .ai-report {
@@ -686,11 +648,6 @@ body .ai-layout .ai-connection {
   font-size: 13px;
   color: var(--ink-2);
 }
-#ai-profile {
-  font-size: 12px;
-  line-height: 1.6;
-  margin: 0 0 18px;
-}
 @media (max-width: 700px) {
   #ai-analyze {
     grid-template-columns: minmax(0, 1fr);
@@ -720,10 +677,6 @@ body .ai-layout .ai-connection {
   }
 }
 @media (max-width: 600px) {
-  .ai-connection > summary span {
-    display: block;
-    margin: 4px 0 0 18px;
-  }
   .ai-scope-options {
     gap: 6px;
   }

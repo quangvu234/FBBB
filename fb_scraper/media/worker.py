@@ -1,12 +1,36 @@
 """Worker tiến trình riêng; được phép dừng cứng khi model/codec không phản hồi."""
 
 import argparse
+import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 from fb_scraper.media import engine, store
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.media_store import file_hash, stored_path
 from fb_scraper.storage.schema import now
+
+
+@contextmanager
+def processing_awake():
+    """Chỉ yêu cầu Windows tránh tự ngủ trong thời gian worker xử lý một tệp."""
+    if sys.platform != "win32":
+        yield
+        return
+    import ctypes
+
+    continuous, system_required = 0x80000000, 0x00000001
+    set_state = ctypes.windll.kernel32.SetThreadExecutionState
+    set_state.argtypes = [ctypes.c_uint32]
+    set_state.restype = ctypes.c_uint32
+    previous = set_state(continuous | system_required)
+    if not previous:
+        print("Windows không nhận yêu cầu giữ máy hoạt động. Tiếp tục xử lý.", flush=True)
+    try:
+        yield
+    finally:
+        if previous:
+            set_state(continuous | previous)
 
 
 def process(run_id):
@@ -83,7 +107,8 @@ def main():
     parser.add_argument("--run", type=int, required=True)
     args = parser.parse_args()
     storage.DB_PATH, storage.DATA = args.db, args.data
-    process(args.run)
+    with processing_awake():
+        process(args.run)
 
 
 if __name__ == "__main__":

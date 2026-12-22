@@ -23,7 +23,9 @@ def connect():
 
 
 def redact(text):
-    text = re.sub(r"[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[EMAIL]", text)
+    # Chỉ thử từ đầu chuỗi ký tự hợp lệ, tránh quét lại từng hậu tố của từ dài.
+    if "@" in text:
+        text = re.sub(r"(?<![\w.+-])[\w.+-]+@[\w.-]+\.[a-zA-Z]{2,}", "[EMAIL]", text)
     text = re.sub(r"(?i)\b(?:https?://|www\.)[^\s<>]+", _domain, text)
     text = re.sub(r"(?<!\w)(?:\+?84|0)(?:[ .()-]*\d){8,10}(?!\d)", "[SĐT]", text)
     text = re.sub(
@@ -187,8 +189,8 @@ def prepare(payload, settings):
             if image_count:
                 empty_reason = "ocr_unreadable"
     else:
-        if not isinstance(text, str) or not text.strip() or len(text) > 20000:
-            raise ValueError("Nhập nội dung cần phân tích (tối đa 20.000 ký tự).")
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("Nhập nội dung cần phân tích.")
         segments.append(("post", text))
 
     full_segments = []
@@ -218,7 +220,6 @@ def prepare(payload, settings):
         from fb_scraper.analysis.search_strategy import load, shadow
 
         lexicon = load()
-        prepared["lexicon_version"] = str(lexicon["version"])
         prepared["search_shadow"] = shadow(
             "\n".join(item["text"] for item in output if not item["source_id"].startswith("kb:")),
             lexicon,

@@ -20,7 +20,7 @@ def metrics(rows):
     counts = Counter()
     for expected, decision in rows:
         predicted = decision == "ALERT"
-        if decision == "CONTEXT_REVIEW":
+        if decision in {"CONTEXT_REVIEW", "INSUFFICIENT_DATA"}:
             counts["deferred"] += 1
         if predicted:
             counts["tp" if expected else "fp"] += 1
@@ -53,7 +53,7 @@ def report(db):
             skipped += 1
             continue
         decision = result["alert"]["decision"]
-        if decision == "CONTEXT_REVIEW" and note not in {"Nên cảnh báo", "Bình thường"}:
+        if decision in {"CONTEXT_REVIEW", "INSUFFICIENT_DATA"} and note not in {"Nên cảnh báo", "Bình thường"}:
             skipped += 1
             continue
         expected = (decision == "ALERT") == (verdict == "correct")
@@ -73,8 +73,8 @@ def report(db):
 
     baseline = metrics(original)
     result = {
-        "version": policy["version"], "rules_sha256": plan["rules_sha256"],
-        "skipped_other_versions_or_ambiguous": skipped,
+        "rules_sha256": plan["rules_sha256"],
+        "skipped": skipped,
         "reviewed_sample_only": True, "current": baseline,
         "unmatched_quotes": metrics(unmatched), "comment_bonus": metrics(comments),
         "errors_by_rule": dict(mistakes), "thresholds": current,

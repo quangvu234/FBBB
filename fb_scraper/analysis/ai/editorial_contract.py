@@ -34,9 +34,7 @@ def load():
             "decisions": {"ALERT", "CONTEXT_REVIEW", "NO_ALERT"},
             "priorities": {"P1", "P2", "P3", "NONE"},
         }
-        if rules["version"] != PROMPT_VERSION or any(
-            set(rules[key]) != value for key, value in expected.items()
-        ):
+        if any(set(rules[key]) != value for key, value in expected.items()):
             raise ValueError()
         if set(rules["label_to_suggested"]) != expected["decisions"] or set(
             rules["label_to_suggested"].values()
@@ -95,7 +93,7 @@ def model(rules):
     tone = create_model(
         "CommentTone",
         __base__=Strict,
-        id=(str, Field(pattern=r"^c[1-9][0-9]{0,2}$")),
+        id=(str, Field(pattern=r"^c[1-9][0-9]*$")),
         sentiment=(Literal["positive", "negative", "neutral", "unclear"], ...),
         aligned_with=(int | None, Field(ge=1, le=rules["max_findings"])),
         threat=(bool, ...),
@@ -152,7 +150,8 @@ def model(rules):
         confidence=(int, Field(ge=0, le=100)),
         scope=(enum("scope"), ...),
         missing_context=(bool, ...),
-        comment_tones=(list[tone], Field(max_length=200)),
+        # summarize() đối chiếu số lượng và ID với đúng danh sách bình luận đã gửi.
+        comment_tones=(list[tone], ...),
         title_analysis=(title, ...),
         targets=(list[target], Field(max_length=rules["max_targets"])),
         findings=(list[finding], Field(max_length=rules["max_findings"])),

@@ -220,6 +220,7 @@ function settings() {
     model: form.elements.model.value,
     language: form.elements.language.value,
     frame_ocr: form.elements.frame_ocr.checked,
+    frame_ocr_mode: form.elements.frame_ocr_mode.value,
   };
 }
 
@@ -352,6 +353,14 @@ function renderDetail(media) {
         'Lời phiên âm và OCR do máy nhận dạng, có thể sai. Kết quả chỉ dựa trên track âm thanh đầu tiên và khung hình được lấy mẫu.',
       ),
     );
+    if (metadata.frames) {
+      const mode = metadata.frame_ocr_mode === 'balanced' ? 'Cân bằng' : 'Chi tiết';
+      const count = media.segments.filter((item) => item.kind === 'frame_ocr').length;
+      root.append(el('p', 'muted', 'OCR video · ' + mode + ' · Nhận dạng được chữ trên ' +
+        count + '/' + metadata.frames.length + ' khung đã đọc.'));
+      if (!count && metadata.frame_ocr_mode === 'balanced')
+        root.append(el('p', 'muted', 'Nếu video có chữ, hãy chọn Chi tiết và xử lý lại.'));
+    }
     if (metadata.coverage_note) root.append(el('p', 'muted', metadata.coverage_note));
     root.append(el('h3', '', 'Lời thoại và chữ trong khung hình'));
     const filter = el('input');
@@ -494,6 +503,12 @@ export function initMediaPage() {
     selectMedia(event.detail).catch((error) => toast(error.message)),
   );
   const form = $('media-import-form');
+  function syncOCR() {
+    $('media-ocr-options').hidden = !form.elements.frame_ocr.checked;
+    form.elements.frame_ocr_mode.disabled = !form.elements.frame_ocr.checked;
+  }
+  form.elements.frame_ocr.addEventListener('change', syncOCR);
+  syncOCR();
   if (query.get('post_id')) form.elements.post_id.value = query.get('post_id');
   if (query.get('media_id')) {
     selected = Number(query.get('media_id'));

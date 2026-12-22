@@ -99,23 +99,31 @@ function busy(active) {
 function resultCell(row, outcome) {
   if (!row.assessment_id) return el('span', 'risk-pill unassessed', 'Chưa phân tích');
   if (!row.level) return el('span', 'risk-pill signal-context', 'Cần phân tích lại');
+  if (row.original_level === 'INSUFFICIENT_DATA') {
+    const cell = el('span', 'risk-pill unassessed', 'Chưa thể chấm');
+    cell.title = 'Mở chi tiết để xem dữ liệu cần bổ sung trước khi phân tích lại.';
+    return cell;
+  }
   const cell = el('span', 'risk-pill unassessed', 'Chưa có điểm');
   function show(risk, confidence, coverage) {
     if (!Number.isFinite(risk)) return;
     const changed = outcome.level !== (row.original_level || row.level);
     cell.className = 'risk-pill result-score signal-' + (changed ? 'pending' : editorialTone(outcome.level));
+    const legacy = row.original_level === 'CONTEXT_REVIEW' && risk === 0;
     cell.textContent = risk + '/100';
     cell.title = [
-      'Điểm phân tích ban đầu ' + cell.textContent,
+      'Điểm phân tích ban đầu ' + risk + '/100',
+      legacy && 'Bộ điểm cũ có thể yêu cầu thêm bằng chứng dù chưa có phát hiện rủi ro.',
+      changed && 'Nhãn đã đổi theo đánh giá của người đọc.',
       Number.isFinite(confidence) && 'Tin cậy ' + confidence + '/100',
-      Number.isFinite(coverage) && 'Đủ dữ liệu ' + coverage + '/100',
+      Number.isFinite(coverage) && 'Độ bao phủ đầu vào ' + coverage + '/100',
     ].filter(Boolean).join(' · ');
     cell.setAttribute('aria-label', cell.title);
   }
-  if ('risk_score' in row || !row.scoring_version) {
+  if ('risk_score' in row) {
     show(row.risk_score, row.confidence_score, row.coverage_score);
   } else {
-    // Máy chủ đang chạy phiên bản cũ chỉ trả mã lần phân tích và phiên bản bộ điểm.
+    // Lấy điểm từ chi tiết nếu danh sách chỉ có mã lần phân tích.
     cell.textContent = 'Đang tải…';
     api('/api/analysis/ai/assessments/' + row.assessment_id)
       .then((record) => {
@@ -328,14 +336,6 @@ $('bulk-clear').addEventListener('click', () => {
   chosen.clear();
   paintSelection();
 });
-api('/api/analysis/ai/profiles')
-  .then((data) => {
-    $('bulk-profile').replaceChildren(
-      new Option('Default', ''),
-      ...data.items.map((row) => new Option(row.name + ' · ' + row.model, row.id)),
-    );
-  })
-  .catch((error) => toast(error.message));
 $('bulk-export').addEventListener('click', async (event) => {
   const button = event.currentTarget;
   button.disabled = true;
@@ -372,14 +372,12 @@ $('bulk-analyze').addEventListener('click', async (event) => {
   try {
     const post_ids = [...chosen.values()];
     if (!post_ids.length) return;
-    const profile = $('bulk-profile').value;
     session.token = (await api('/api/state')).token;
     await api('/api/analysis/ai/batch/start', {
       post_ids,
       scope: 'all',
       expected_total: post_ids.length,
       interval: 15,
-      ...(profile ? { profile_id: profile } : {}),
     });
     location.assign('/analysis/ai#batch');
   } catch (error) {

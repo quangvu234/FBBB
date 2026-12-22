@@ -2,7 +2,6 @@ import {
   analysisMode,
   analysisReady,
   selectedAIModel,
-  selectedAIProfile,
   lockAnalysisOptions,
   initAnalysisOptions,
 } from './collection-options.js';
@@ -63,17 +62,18 @@ export function initCrawlConfig(onChange) {
     const media = [];
     if ($('ocr').checked) media.push('OCR ảnh');
     if ($('video-text').checked) media.push('Lời nói trong video');
-    if ($('video-text').checked && $('video-frame-ocr').checked) media.push('OCR video');
+    if ($('video-text').checked && $('video-frame-ocr').checked)
+      media.push($('video-ocr-mode').value === 'balanced' ? 'OCR video cân bằng' : 'OCR video chi tiết');
     const ai = document.querySelector('input[name=analysis_mode]:checked');
     $('crawl-config-summary-details').textContent =
       (media.length ? media.join(' + ') : 'Chưa bật trích xuất media') +
       ' · ' +
-      (ai ? (model ? 'AI · ' + model : 'Default') : 'Chỉ thu thập, phân tích sau');
+      (ai ? (model ? 'Phân tích · ' + model : 'Model mặc định') : 'Chỉ thu thập, phân tích sau');
     const state = $('crawl-config-state');
     state.hidden = !locked && ready;
     state.textContent = locked
       ? 'Lượt đang chạy. Bạn có thể xem cấu hình.'
-      : 'Mở Cấu hình để hoàn tất lựa chọn mô hình AI.';
+      : 'Kiểm tra cấu hình API mặc định hoặc bỏ chọn phân tích.';
     $('apply-crawl-config').textContent = locked ? 'Đóng' : 'Áp dụng cấu hình';
   }
   function init() {
@@ -84,6 +84,8 @@ export function initCrawlConfig(onChange) {
     lockAnalysisOptions(locked);
     $('video-text').disabled = locked;
     $('video-frame-ocr').disabled = locked || !$('video-text').checked;
+    $('video-ocr-options').hidden = !$('video-text').checked || !$('video-frame-ocr').checked;
+    $('video-ocr-mode').disabled = locked || $('video-ocr-options').hidden;
     $('max-posts').disabled = locked;
     for (const id of ['ocr', 'recent-first', 'source-mode']) $(id).disabled = locked;
     const allComments = $('all-comments').checked;
@@ -104,9 +106,8 @@ export function initCrawlConfig(onChange) {
       recent_first: $('recent-first').checked,
       video_text: $('video-text').checked,
       video_frame_ocr: $('video-text').checked && $('video-frame-ocr').checked,
+      video_ocr_mode: $('video-ocr-mode').value,
       analysis_mode: analysisMode(),
-      ai_model: selectedAIModel(),
-      ai_profile_id: selectedAIProfile(),
     };
   }
   return { init, ready: analysisReady, validate, sync, payload };

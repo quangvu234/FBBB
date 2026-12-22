@@ -1,4 +1,4 @@
-# editorial-alert-v1 — bổ sung có cờ, không viết lại hệ thống
+# Phân tích và cảnh báo nội dung
 
 Chế độ thứ ba, chạy song song với `osint-verification-v3` và `two-axis-staged-v1`.
 Cảnh báo khi bài viết gắn Đảng, Nhà nước, chính sách hoặc lãnh đạo trong vai trò
@@ -74,9 +74,8 @@ Mỗi bước một lượt. Hết bước dừng, báo lại, chờ duyệt.
 
 ### Bước 1 — Dữ liệu tiêu chí (đã có sẵn trong repo)
 
-Kiểm tra 3 tệp `config/` đọc được, JSON hợp lệ, `version = editorial-alert-v1`,
-đủ T0–T5 và C1–C9. Tạo `tests/test_editorial_rules.py` kiểm tra đúng tập mã,
-không thừa mã, ánh xạ nhãn đầy đủ.
+Kiểm tra 3 tệp `config/` đọc được, JSON hợp lệ, đủ T0–T6 và C1–C10.
+Kiểm tra đúng tập mã và ánh xạ nhãn đầy đủ.
 
 ### Bước 2 — Hợp đồng và bộ phân tích
 

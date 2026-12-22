@@ -60,7 +60,8 @@ def initialize():
 
 
 def config_options(payload):
-    if not isinstance(payload, dict) or set(payload) - {"model", "language", "frame_ocr", "force"}:
+    allowed = {"model", "language", "frame_ocr", "frame_ocr_mode", "force"}
+    if not isinstance(payload, dict) or set(payload) - allowed:
         raise ValueError("Tùy chọn xử lý media không hợp lệ.")
     model = payload.get("model", "base")
     language = payload.get("language", "vi")
@@ -69,7 +70,10 @@ def config_options(payload):
     for name in ("frame_ocr", "force"):
         if name in payload and type(payload[name]) is not bool:
             raise ValueError(name + " phải là true hoặc false.")
-    return {
+    mode = payload.get("frame_ocr_mode", "balanced")
+    if mode not in ("balanced", "detailed"):
+        raise ValueError("Chế độ OCR video phải là balanced hoặc detailed.")
+    options = {
         "pipeline": PIPELINE_VERSION,
         "model": model,
         "language": language,
@@ -77,6 +81,10 @@ def config_options(payload):
         "frame_interval_s": 10,
         "max_frames": 120,
     }
+    # Giữ khóa cache cũ khi không OCR hoặc khi dùng đúng quy trình chi tiết cũ.
+    if options["frame_ocr"] and mode == "balanced":
+        options.update(frame_ocr_mode=mode, frame_interval_s=30)
+    return options
 
 
 def ingest(stream, length, filename, *, post_id=None):
@@ -224,12 +232,14 @@ def enqueue(identity, payload):
             if active:
                 return {"run_id": active[0], "cached": False, "active": True}
             if not payload.get("force", False):
+                # Chỉ lần hoàn tất mới nhất được dùng làm đầu vào AI. Không trả về
+                # lượt cũ trùng cấu hình khi người dùng chuyển lại chế độ OCR.
                 row = db.execute(
-                    "SELECT id FROM media_processing_runs WHERE media_id=? AND file_hash=? "
-                    "AND config=? AND status='completed' ORDER BY id DESC LIMIT 1",
-                    (identity, digest, json_text(settings)),
+                    "SELECT id,file_hash,config FROM media_processing_runs WHERE media_id=? "
+                    "AND status='completed' ORDER BY id DESC LIMIT 1",
+                    (identity,),
                 ).fetchone()
-                if row:
+                if row and row[1] == digest and json.loads(row[2]) == settings:
                     return {"run_id": row[0], "cached": True, "active": False}
             cursor = db.execute(
                 "INSERT INTO media_processing_runs(media_id,status,config,file_hash,created_at) VALUES(?,'queued',?,?,?)",

@@ -8,7 +8,7 @@ from fb_scraper.media import store
 from fb_scraper.posts.video_download import acquire
 
 
-async def prepare(db, context, run, emit, *, frame_ocr=False):
+async def prepare(db, context, run, emit, *, frame_ocr=False, ocr_mode="balanced"):
     cursor = db.execute(
         """SELECT m.*,p.url AS post_url FROM media m JOIN posts p ON p.id=m.post_id
         WHERE m.media_type='video' AND m.post_id IN (SELECT post_id FROM post_hits WHERE run_id=?)
@@ -48,7 +48,11 @@ async def prepare(db, context, run, emit, *, frame_ocr=False):
         try:
             await acquire(context, db, record)
             task = store.enqueue(
-                record["id"], {"model": "base", "language": "vi", "frame_ocr": frame_ocr}
+                record["id"],
+                {
+                    "model": "base", "language": "vi", "frame_ocr": frame_ocr,
+                    "frame_ocr_mode": ocr_mode,
+                },
             )
             emit(
                 type="video_text",

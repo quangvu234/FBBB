@@ -80,13 +80,12 @@ def preflight(context, plan):
         "evidence": [],
         "missing_information": ["Bổ sung nội dung nguồn."],
         "priority_policy": {
-            "version": plan["rules"]["scoring"]["version"],
             "rules_sha256": plan["rules_sha256"],
             "computed_by": "backend",
             "model_proposal": None,
         },
     }
-    scoring.apply(value, context, plan)
+    scoring.apply(value, {**context, "preflight_reason": reason or "missing_context"}, plan)
     return {
         "result": value,
         "model": "local-preflight",
@@ -150,7 +149,7 @@ def analyze(settings, segments, context=None):
             {"role": "user", "content": json.dumps(source, ensure_ascii=False)},
         ],
     }
-    response = routing.request(settings, payload, request, single_attempt=True)
+    response = routing.request(settings, payload, request)
     try:
         choice = response["choices"][0]
         if choice.get("finish_reason") == "length":

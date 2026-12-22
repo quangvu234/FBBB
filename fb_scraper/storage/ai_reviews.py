@@ -15,8 +15,8 @@ _PAYLOAD = "CASE WHEN json_valid(a.result) THEN a.result ELSE '{}' END"
 _DECISION = f"json_extract({_PAYLOAD},'$.alert.decision')"
 REVIEWED_LEVEL = f"""CASE
     WHEN v.verdict='incorrect' AND {_DECISION}='ALERT' THEN 'NO_ALERT'
-    WHEN v.verdict='incorrect' AND {_DECISION} IN ('NO_ALERT','CONTEXT_REVIEW') THEN 'ALERT'
-    WHEN v.verdict='correct' AND {_DECISION}='CONTEXT_REVIEW' THEN 'NO_ALERT'
+    WHEN v.verdict='incorrect' AND {_DECISION} IN ('NO_ALERT','CONTEXT_REVIEW','INSUFFICIENT_DATA') THEN 'ALERT'
+    WHEN v.verdict='correct' AND {_DECISION} IN ('CONTEXT_REVIEW','INSUFFICIENT_DATA') THEN 'NO_ALERT'
     ELSE {_DECISION} END"""
 CURRENT_ALERT = f"""a.data_version=p.data_version
     AND json_extract({_PAYLOAD},'$.analysis_version')='editorial-alert-v1'

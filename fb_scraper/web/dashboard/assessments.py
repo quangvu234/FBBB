@@ -15,6 +15,7 @@ AI_METRICS = (
     "editorial_analyzed",
     "editorial_alert",
     "editorial_context",
+    "editorial_insufficient",
     "editorial_clear",
     "editorial_pending",
 )
@@ -40,7 +41,6 @@ def selected(scope):
           v.id AS review_id,v.verdict AS review_verdict,v.reviewer AS review_reviewer,v.note AS review_note,v.reviewed_at AS review_at,
           json_extract(a.payload,'$.intent') AS ai_intent,
           json_extract(a.payload,'$.analysis_version') AS ai_version,
-          json_extract(a.payload,'$.scoring.version') AS scoring_version,
           json_extract(a.payload,'$.scoring.risk') AS risk_score,
           json_extract(a.payload,'$.scoring.confidence') AS confidence_score,
           json_extract(a.payload,'$.scoring.coverage') AS coverage_score,
@@ -54,7 +54,7 @@ def selected(scope):
           coalesce(a.data_version=p.data_version
             AND a.id=(SELECT max(last.id) FROM ai_assessments last WHERE last.post_id=p.id)
             AND json_extract(a.payload,'$.analysis_version')='{PROMPT_VERSION}'
-            AND json_extract(a.payload,'$.alert.decision') IN ('ALERT','CONTEXT_REVIEW','NO_ALERT'),0) AS ai_current
+            AND json_extract(a.payload,'$.alert.decision') IN ('ALERT','CONTEXT_REVIEW','NO_ALERT','INSUFFICIENT_DATA'),0) AS ai_current
         FROM posts p LEFT JOIN latest_ai a ON a.post_id=p.id
         {LATEST_REVIEW} WHERE {where}
     ), selected AS (
@@ -74,6 +74,7 @@ def metrics(query):
       count(*) FILTER (WHERE ai_current AND ai_version='editorial-alert-v1'),
       count(*) FILTER (WHERE ai_current AND ai_version='editorial-alert-v1' AND editorial_decision='ALERT'),
       count(*) FILTER (WHERE ai_current AND ai_version='editorial-alert-v1' AND editorial_decision='CONTEXT_REVIEW'),
+      count(*) FILTER (WHERE ai_current AND ai_version='editorial-alert-v1' AND editorial_decision='INSUFFICIENT_DATA'),
       count(*) FILTER (WHERE ai_current AND ai_version='editorial-alert-v1' AND editorial_decision='NO_ALERT'),
       count(*) FILTER (WHERE {PENDING_ALERT})
       FROM selected""").fetchone()
@@ -134,10 +135,11 @@ def alert_table(query, total, requested_page):
 
 
 def groups(query, counts):
-    """Ba mức hiển thị suy ra từ nhận định AI, giữ cả nhóm chưa chắc chắn."""
+    """Thống kê riêng dữ liệu chưa đủ để chấm và ba mức nội dung."""
     categories = (
         ("ALERT", "editorial_alert"),
         ("CONTEXT_REVIEW", "editorial_context"),
+        ("INSUFFICIENT_DATA", "editorial_insufficient"),
         ("NO_ALERT", "editorial_clear"),
     )
     return [

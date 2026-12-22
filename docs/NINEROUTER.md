@@ -14,7 +14,7 @@ là `http://127.0.0.1:20128/v1`. Đối chiếu
    FreeLLMAPI hay key trực tiếp của nhà cung cấp upstream ở ô này.
 5. Nhập ID model hoặc tên combo có sẵn trong 9Router, rồi **Lưu cấu hình**.
 6. Bấm **Kiểm tra kết nối** để đọc danh sách model. Nếu chưa biết ID, có thể
-   giữ `auto` để lưu kết nối trước, đọc danh sách rồi chọn ở ô **Chọn model từ gateway** và lưu lại.
+   giữ `auto` để lưu kết nối trước, chọn ID trong ô model và lưu lại. Bấm **Đặt làm mặc định** để áp dụng.
    `auto` không được bảo đảm tồn tại trong 9Router.
 7. Xem trước văn bản rồi chạy một bài hoặc hàng đợi theo lượt thu thập.
 
@@ -49,24 +49,11 @@ không được dùng thay cho key 9Router. Xóa key cục bộ không xóa bi�
 - Lịch sử ghi `provider=9router`, model yêu cầu/thực tế, cấu hình, token và
   hợp đồng yêu cầu. Không suy đoán upstream nếu gateway không báo tuyến.
 - Phân tích từng bài, hàng đợi và xử lý sau thu thập dùng gateway đã lưu.
-- Phiên âm Whisper và OCR tiếp tục chạy cục bộ; chỉ bước phân tích văn bản
-  gửi dữ liệu đến gateway. Việc thêm 9Router chưa bổ sung Vision trực tiếp.
+- Phiên âm Whisper và OCR chạy cục bộ. Phân tích trực tiếp trong Media gửi ảnh hoặc khung hình đến model mặc định.
 
-## Tuyến có quota/fallback
+## Model mặc định
 
-Lệnh `foundation routes --configure <file.json>` chấp nhận `provider: "9router"`
-trong từng tuyến. Tuyến cũ thiếu `provider` được hiểu là FreeLLMAPI. Router chỉ
-xét các tuyến cùng gateway đang chọn; key 9Router không gửi sang tuyến
-FreeLLMAPI. Nếu không có tuyến riêng, dùng URL/model/key chính của gateway
-đã chọn, vẫn ghi nhật ký và áp dụng giới hạn mặc định.
-
-```json
-[
-  {"id":"nine-primary","provider":"9router","model":"YOUR_MODEL_OR_COMBO",
-   "base_url":"http://127.0.0.1:20128/v1","capabilities":["text"],
-   "daily_requests":100,"daily_tokens":1000000,"enabled":true}
-]
-```
-
-Không thêm key thật vào file được theo dõi bởi Git. Nếu có `api_key` trong
-cấu hình tuyến nhập riêng, ứng dụng bảo vệ key trước khi ghi file cục bộ.
+Trong **Cấu hình API**, chọn kết nối rồi bấm **Đặt làm mặc định**.
+Mọi tác vụ phân tích gửi cùng ID model tới gateway. Để cố định model, nhập ID cụ thể.
+Nếu dùng combo, 9Router quyết định model thực tế cho từng yêu cầu.
+FBCollector không đổi kết nối khi lỗi hoặc hết hạn mức.

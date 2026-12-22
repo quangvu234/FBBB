@@ -10,7 +10,7 @@ import time
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from fb_scraper.analysis.ai import client, config, endpoints, routing
+from fb_scraper.analysis.ai import client, config, routing
 from fb_scraper.common.progress import step
 from fb_scraper.media import store
 from fb_scraper.storage import database as storage
@@ -154,22 +154,22 @@ def history(identity):
 
 
 def analyze(payload):
-    if set(payload) - {"media_id", "profile_id", "model", "instruction"}:
+    if set(payload) - {"media_id", "instruction", "expected_profile", "expected_revision"}:
         raise ValueError("Tùy chọn phân tích media không hợp lệ.")
     identity = payload.get("media_id")
     if type(identity) is not int or not 0 < identity < 2**63:
         raise ValueError("ID media không hợp lệ.")
-    profile = payload.get("profile_id")
-    if not isinstance(profile, str) or not profile:
-        raise ValueError("Hãy chọn cấu hình AI.")
     instruction = payload.get("instruction", "")
     if not isinstance(instruction, str) or len(instruction) > 2000:
         raise ValueError("Yêu cầu phân tích tối đa 2.000 ký tự.")
-    settings = config.load(profile)
-    if payload.get("model") is not None:
-        settings["model"] = endpoints.model_id(settings["provider"], payload["model"])
+    settings = config.load()
+    if (
+        payload.get("expected_profile", settings["profile_id"]) != settings["profile_id"]
+        or payload.get("expected_revision", settings["profile_revision"]) != settings["profile_revision"]
+    ):
+        raise ValueError("Cấu hình API đã thay đổi. Hãy bắt đầu lượt phân tích media mới.")
     if not settings.get("api_key"):
-        raise ValueError("Cấu hình AI chưa có API key.")
+        raise ValueError("Cấu hình API mặc định chưa có key.")
     if not LOCK.acquire(blocking=False):
         raise RuntimeError("Đang phân tích media. Hãy chờ lượt hiện tại hoàn tất.")
     try:
@@ -207,14 +207,7 @@ def analyze(payload):
                 {"role": "user", "content": content},
             ],
         }
-        route = {
-            "id": "profile:" + settings["profile_id"],
-            "model": settings["model"],
-            "daily_requests": settings.get("daily_requests", 500),
-            "daily_tokens": settings.get("daily_tokens", 1000000),
-            "circuit_threshold": 3,
-            "cooldown_seconds": 60,
-        }
+        route = routing.profile_route(settings)
         # Reserve estimated visual tokens without charging base64 characters as text.
         call_id = routing.reserve(
             route,

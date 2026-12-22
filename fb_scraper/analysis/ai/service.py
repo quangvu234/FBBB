@@ -17,10 +17,8 @@ from . import (
     config,
     editorial,
     editorial_inputs,
-    endpoints,
     gate,
     inputs,
-    stages,
 )
 
 LOCK = threading.Lock()
@@ -31,41 +29,18 @@ def fingerprint(value):
     return hashlib.sha256(assessments.encoded(value).encode()).hexdigest()
 
 
-def _connections(payload, model):
-    selected = (
-        payload["stage_plan"]
-        if "stage_plan" in payload
-        else stages.capture(payload.get("profile_id"))
-    )
-    stage_snapshot = None
-    if selected:
-        settings, stage_snapshot = stages.resolve(
-            selected, stages.detect(payload.get("post_id"))
-        )
-        if not settings["api_key"]:
-            raise client.AIError(
-                "Cấu hình cho bước phân tích nội dung chưa có API key.", "authentication"
-            )
-    else:
-        settings = (
-            config.load(payload["profile_id"])
-            if payload.get("profile_id") is not None
-            else config.load()
-        )
-    if (
-        not selected
-        and payload.get("profile_revision") is not None
-        and payload["profile_revision"] != settings.get("profile_revision")
+def default_connection(expected=None):
+    """Lượt đang chạy chỉ được dùng đúng cấu hình mặc định đã chọn lúc bắt đầu."""
+    settings = config.load()
+    if expected and any(
+        expected.get(key) is not None and expected[key] != settings.get(key)
+        for key in ("profile_id", "profile_revision")
     ):
         raise client.AIError(
-            "Cấu hình API của hàng đợi đã thay đổi. Hãy tạo lượt mới để chọn cấu hình hiện tại.",
+            "Cấu hình API mặc định đã thay đổi. Hãy tạo lượt phân tích mới.",
             "configuration_changed",
         )
-    if model is not None:
-        settings = {**settings, "model": endpoints.model_id(settings["provider"], model)}
-        if stage_snapshot:
-            stage_snapshot = {**stage_snapshot, "primary": stages.metadata(settings)}
-    return settings, stage_snapshot
+    return settings
 
 
 def prepare(payload, settings):
@@ -95,14 +70,13 @@ def _record(response, settings, prepared, snapshot, cache_key, system_prompt, pr
         "served_provider": response.get("routing", {}).get("served_provider"),
         "prompt_text": system_prompt,
         "kb_snapshot": prepared.get("kb_snapshot", {}),
-        "lexicon_version": prepared.get("lexicon_version"),
         "supersedes_id": None,
     }
     return record
 
 
-def _run(payload, model):
-    settings, stage_snapshot = _connections(payload, model)
+def _run(payload):
+    settings = default_connection(payload)
     prepared = prepare(payload, settings)
     post_id = prepared["post_id"]
     plan = editorial.request_contract()
@@ -121,8 +95,6 @@ def _run(payload, model):
                 if key in settings
             }
         )
-    if stage_snapshot:
-        snapshot["stage_routing"] = stage_snapshot
     system_prompt = plan["system_prompt"] + "\n" + plan["wire_instructions"]
     prompt_hash = fingerprint({"prompt": system_prompt, "contract": plan, "rules": plan["rules"]})
     cache_key = fingerprint(
@@ -162,7 +134,7 @@ def _run(payload, model):
     return {**record, "cached": False, "stale": stale}
 
 
-def analyze(payload, *, model=None):
+def analyze(payload):
     for flag in ("skip_existing", "include_stale", "automatic", "force"):
         if type(payload.get(flag, False)) is not bool:
             raise ValueError(flag + " phải là true hoặc false.")
@@ -183,6 +155,6 @@ def analyze(payload, *, model=None):
                         "usage": {},
                         "post_id": post_id,
                     }
-        return _run(payload, model)
+        return _run(payload)
     finally:
         LOCK.release()

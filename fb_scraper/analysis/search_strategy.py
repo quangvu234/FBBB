@@ -1,4 +1,4 @@
-"""Phạm vi tìm kiếm trung lập, phiên bản hóa; không suy ra độ thật/giả từ chủ đề."""
+"""Nhận diện cấu hình tìm kiếm bằng mã băm. Chủ đề không quyết định tính xác thực."""
 
 import hashlib
 import json
@@ -25,8 +25,8 @@ def load(path=None):
     value = yaml.safe_load(
         Path(path or PROJECT_ROOT / "config/lexicon.yaml").read_text(encoding="utf-8")
     )
-    if not isinstance(value, dict) or type(value.get("version")) is not int or value["version"] < 1:
-        raise ValueError("Lexicon cần version nguyên dương.")
+    if not isinstance(value, dict):
+        raise ValueError("Cấu hình từ khóa phải là một ánh xạ YAML.")
     if value.get("mode", "shadow") not in {"shadow", "disabled"}:
         raise ValueError(
             "Gate ngữ nghĩa chỉ chạy shadow cho đến khi có tập vàng và nghiệm thu recall."
@@ -74,7 +74,6 @@ def queries(lexicon):
                         {
                             "query": variant,
                             "group": group,
-                            "lexicon_version": lexicon["version"],
                             "lexicon_hash": lexicon["fingerprint"],
                             "not_a_verdict": True,
                         }
@@ -97,7 +96,6 @@ def shadow(text, lexicon, embedder=None):
     ]
     result = {
         "mode": "shadow",
-        "lexicon_version": str(lexicon["version"]),
         "lexicon_hash": lexicon["fingerprint"],
         "matched_terms": matched,
         "negative_hits": [

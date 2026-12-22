@@ -4,7 +4,7 @@ import asyncio
 import json
 import time
 
-from fb_scraper.analysis.ai import batch, client, config, endpoints, service, stages
+from fb_scraper.analysis.ai import batch, client, config, service
 from fb_scraper.common.progress import observe
 
 INTERVAL = 15
@@ -22,34 +22,28 @@ PAUSE_CODES = {
 }
 
 
-def validate_start(mode, model=None, profile_id=None):
+def validate_start(mode):
     if mode in {None, "none"}:
         return None
     if mode != "ai":
         raise ValueError("Chế độ phân tích không hợp lệ.")
-    settings = config.load(profile_id) if profile_id is not None else config.load()
-    stage_plan = stages.capture(profile_id)
-    if stage_plan:
-        settings, _ = stages.resolve(stage_plan, "post")
-    selected = endpoints.model_id(
-        settings["provider"], model if model is not None else settings["model"]
-    )
+    settings = config.load()
     if not settings["api_key"]:
         raise ValueError("Chưa có API key. Mở Cấu hình API để cấu hình gateway trước.")
     if batch.QUEUE.active():
         raise RuntimeError("Hàng đợi AI đang chạy. Hãy tạm dừng trước khi thu thập kèm phân tích.")
-    return None if stage_plan and profile_id is None and model is None else selected
+    return {key: settings[key] for key in ("profile_id", "profile_revision", "model")}
 
 
-def acquire(mode, model=None, profile_id=None):
-    if mode in {None, "none"}:
-        return False
-    validate_start(mode, model, profile_id)
+def acquire(mode):
+    connection = validate_start(mode)
+    if not connection:
+        return None
     if not service.LOCK.acquire(blocking=False):
         raise RuntimeError(
             "AI đang xử lý yêu cầu khác. Hãy chờ trước khi bắt đầu lượt thu thập kèm AI."
         )
-    return True
+    return connection
 
 
 def release(leased):
@@ -66,7 +60,7 @@ def crawl_ai_running(manager):
     )
 
 
-def _save(db, run, report, emit, overall_mode):
+def _save(db, run, report, emit, mode):
     saved = {
         key: value
         for key, value in report.items()
@@ -81,27 +75,16 @@ def _save(db, run, report, emit, overall_mode):
     emit(
         type="analysis",
         phase="analysis",
-        analysis_mode=overall_mode,
+        analysis_mode=mode,
         analysis={key: value for key, value in saved.items() if key != "pending_post_ids"},
         label=f"Phân tích: {report['processed']}/{report['total']} bài · {report['failed']} lỗi",
     )
 
 
-async def _infer(post_id, model=None, profile_id=None, profile_revision=None, stage_plan=None):
-    """Chờ yêu cầu đang gửi; JobManager kết thúc worker nếu quá hạn dừng."""
-    overrides = {"model": model} if model is not None else {}
-    selected = (
-        {"profile_id": profile_id, "profile_revision": profile_revision}
-        if profile_id is not None
-        else {}
-    )
-    if stage_plan is not None:
-        selected["stage_plan"] = stage_plan
-    pending = asyncio.create_task(
-        asyncio.to_thread(
-            service.analyze, {"post_id": post_id, "automatic": True, **selected}, **overrides
-        )
-    )
+async def _infer(post_id, connection):
+    """Chờ yêu cầu đã gửi trước khi dừng."""
+    payload = {"post_id": post_id, "automatic": True, **connection}
+    pending = asyncio.create_task(asyncio.to_thread(service.analyze, payload))
     stopped = False
     try:
         try:
@@ -114,26 +97,11 @@ async def _infer(post_id, model=None, profile_id=None, profile_revision=None, st
         return None, error, stopped
 
 
-async def analyze(db, run, mode, emit, *, model=None, profile_id=None, stage_plan=None):
+async def analyze(db, run, mode, emit, *, connection=None):
     if mode in {None, "none"}:
         return
     if mode != "ai":
         raise ValueError("Chế độ phân tích không hợp lệ.")
-    await _analyze_method(
-        db,
-        run,
-        "ai",
-        emit,
-        overall_mode="ai",
-        model=model,
-        profile_id=profile_id,
-        stage_plan=stage_plan,
-    )
-
-
-async def _analyze_method(
-    db, run, mode, emit, *, overall_mode, model, profile_id=None, stage_plan=None
-):
     identities = [
         row[0]
         for row in db.execute(
@@ -154,19 +122,20 @@ async def _analyze_method(
         "tokens": 0,
         "pending_post_ids": identities[:],
     }
-    _save(db, run, report, emit, overall_mode)
+    _save(db, run, report, emit, mode)
     try:
-        settings = config.load(profile_id) if profile_id is not None else config.load()
-        if stage_plan:
-            stages.checked(stage_plan)
-        report["model"] = "Default" if stage_plan else model or settings["model"]
-        if profile_id is not None:
-            report.update(profile_id=profile_id, profile_name=settings.get("profile_name"))
+        settings = service.default_connection(connection)
+        connection = {key: settings[key] for key in ("profile_id", "profile_revision")}
+        report.update(
+            model=settings["model"],
+            profile_id=settings["profile_id"],
+            profile_name=settings["profile_name"],
+        )
 
         def show_step(stage, active_model=None, **fields):
             live = {key: value for key, value in report.items() if key != "pending_post_ids"}
             live.update(live_stage=stage, active_model=active_model, **fields)
-            emit(type="analysis", phase="analysis", analysis_mode=overall_mode, analysis=live)
+            emit(type="analysis", phase="analysis", analysis_mode=mode, analysis=live)
 
         for index, identity in enumerate(identities):
 
@@ -175,9 +144,7 @@ async def _analyze_method(
 
             current("preparing")
             with observe(current):
-                result, error, stopped = await _infer(
-                    identity, model, profile_id, settings.get("profile_revision"), stage_plan
-                )
+                result, error, stopped = await _infer(identity, connection)
             if error:
                 run.error(f"analysis:post:{identity}", error)
                 if getattr(error, "code", "") in PAUSE_CODES:
@@ -199,7 +166,7 @@ async def _analyze_method(
                 )
             report["processed"] += 1
             report["pending_post_ids"] = identities[index + 1 :]
-            _save(db, run, report, emit, overall_mode)
+            _save(db, run, report, emit, mode)
             if stopped:
                 raise asyncio.CancelledError()
             if index + 1 < len(identities) and (error or not result["cached"]):
@@ -220,4 +187,4 @@ async def _analyze_method(
         report.update(status="partial", message=message)
         run.error("analysis", message)
     finally:
-        _save(db, run, report, emit, overall_mode)
+        _save(db, run, report, emit, mode)

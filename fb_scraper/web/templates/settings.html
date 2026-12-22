@@ -27,6 +27,7 @@
           Mở công cụ phân tích
         </a>
       </header>
+      <p class="muted">Mọi tác vụ phân tích dùng model của cấu hình mặc định. Chọn model hỗ trợ hình ảnh nếu bạn phân tích trực tiếp ảnh hoặc video.</p>
       <p id="settings-error" class="alert" role="alert" hidden></p>
       <div class="ai-profiles-workspace">
         <aside class="card profile-list-panel">
@@ -85,8 +86,7 @@
             <details>
               <summary>Phân tích và quyền riêng tư</summary>
               <p class="muted">
-                Tùy chọn nội dung dùng chung cho các cấu hình; thời gian chờ được lưu riêng theo kết
-                nối.
+                Các cấu hình dùng chung tùy chọn nội dung. Thời gian chờ được lưu riêng theo kết nối.
               </p>
               <div class="settings-form">
                 <label class="option-inline">
@@ -107,18 +107,23 @@
                 </label>
                 <label>
                   Số bình luận tối đa mỗi bài
-                  <input id="settings-comment-limit" type="number" min="1" max="200" required />
+                  <input id="settings-comment-limit" type="number" min="1" step="1" required />
                 </label>
                 <div class="grid-2">
                   <label>
-                    Giới hạn ký tự / yêu cầu
-                    <input id="settings-limit" type="number" min="2000" max="20000" required />
+                    Số ký tự tối đa mỗi yêu cầu
+                    <input id="settings-limit" type="number" min="1" step="1" required />
                   </label>
                   <label>
                     Thời gian chờ (giây)
                     <input id="settings-timeout" type="number" min="5" max="90" required />
                   </label>
                 </div>
+                <small>
+                  Bài viết, OCR, phiên âm và bình luận dùng chung giới hạn ký tự.
+                  Chỉ gửi bình luận vừa với số ký tự còn lại, không cắt giữa câu.
+                  Chọn mức phù hợp với giới hạn token của model.
+                </small>
               </div>
             </details>
             <div class="toolbar">
@@ -133,28 +138,6 @@
                 Đặt làm mặc định
               </button>
               <button id="profile-delete" class="danger-button" type="button">Xóa cấu hình</button>
-            </div>
-          </form>
-        </section>
-        <section class="card ai-stage-panel">
-          <header class="card-head">
-            <div>
-              <h2>Default</h2>
-              <p class="card-sub">
-                Gán model và API key cho từng loại nội dung thông qua các cấu hình đã lưu.
-              </p>
-            </div>
-          </header>
-          <form id="stage-form">
-            <div id="stage-fields" class="stage-fields"></div>
-            <p class="stage-explanation">
-              Ảnh được phân tích qua chữ OCR; âm thanh/video qua lời phiên âm và chữ OCR. Các lựa
-              chọn này không gửi ảnh hay video gốc lên model. Bài có nhiều loại media ưu tiên cấu
-              hình video, sau đó ảnh, rồi bài viết. Bình luận dùng chung lượt gọi với nội dung.
-            </p>
-            <div class="toolbar">
-              <button id="stage-save" type="submit" class="primary-button">Lưu Default</button>
-              <span id="stage-status" class="muted" role="status"></span>
             </div>
           </form>
         </section>

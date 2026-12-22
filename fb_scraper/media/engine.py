@@ -180,15 +180,25 @@ def transcribe(path, config, duration_ms, progress):
 
 def scan_frames(path, folder, config, metadata, progress):
     from fb_scraper.common.ocr import OCR_VERSION, OCREngine
-
-    engine = OCREngine()
     from fb_scraper.media.frame_sampling import extract
     from fb_scraper.storage.media_store import absolute_path
 
     frames, selection = extract(path, folder, config, metadata, progress)
+    # Các lượt chờ từ phiên bản trước không có trường mode, giữ nguyên độ chi tiết.
+    mode = config.get("frame_ocr_mode", "detailed")
+    details = {
+        "frames": frames,
+        **selection,
+        "ocr_version": OCR_VERSION,
+        "frame_ocr_mode": mode,
+    }
+    if not frames:
+        return [], details
+    progress("frame_ocr", 0.8)
+    engine = OCREngine()
     segments = []
     for index, frame in enumerate(frames):
-        result = engine.read(absolute_path(frame["file_path"]))
+        result = engine.read(absolute_path(frame["file_path"]), video_preview=mode == "balanced")
         if result.get("status") == "error":
             raise RuntimeError(
                 "Không OCR được khung hình tại " + str(frame["timestamp_ms"]) + " ms."
@@ -209,7 +219,7 @@ def scan_frames(path, folder, config, metadata, progress):
                 }
             )
         progress("frame_ocr", 0.8 + 0.15 * (index + 1) / max(1, len(frames)))
-    return segments, {"frames": frames, **selection, "ocr_version": OCR_VERSION}
+    return segments, details
 
 
 def fingerprint_video(db, media_id, path, metadata, progress):

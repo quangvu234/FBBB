@@ -89,9 +89,6 @@ def public():
         return {
             "active_id": active,
             "items": items,
-            "stage_assignments": {
-                k: v for k, v in record.get("stage_profiles", {}).items() if k != "comments"
-            },
             "limit": MAX_PROFILES,
         }
 
@@ -140,6 +137,7 @@ def _store(record):
     # Once migrated, keep each encrypted secret only in its own connection.
     record.pop("secret", None)
     record.pop("connections", None)
+    record.pop("stage_profiles", None)
     config._write(record)
 
 
@@ -198,13 +196,6 @@ def delete(identity):
         active, _ = selected(record)
         if identity == active:
             raise ValueError("Hãy chọn cấu hình mặc định khác trước khi xóa cấu hình này.")
-        assignments = record.get("stage_profiles", {})
-        if assignments.get("comments") == identity:
-            assignments.pop("comments")
-        if identity in assignments.values():
-            raise ValueError(
-                "Cấu hình đang được gán cho một bước AI. Hãy đổi phân công trước khi xóa."
-            )
         items = rows(record)
         del items[identity]
         record.update(profiles=items, active_profile_id=active)

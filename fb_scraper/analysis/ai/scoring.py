@@ -29,9 +29,11 @@ def validate(config):
     rules = config["rules"]
     if not (EDITORIAL | VERIFY | {"ordinary", "ambiguous", "violence", "other_review"}) <= rules.keys():
         raise ValueError("Thiếu nhóm tiêu chí.")
-    for score, name, refs in rules.values():
+    for code, (score, name, refs) in rules.items():
         if type(score) is not int or not 0 <= score <= 100 or not name or not isinstance(refs, list):
             raise ValueError("Tiêu chí không hợp lệ.")
+        if (score == 0) != (code == "ordinary"):
+            raise ValueError("Chỉ tiêu chí thông thường được nhận điểm cơ sở bằng 0.")
     weights = config["coverage_weights"]
     if set(weights) != {"text", "image", "recording", "comments"} or any(
         type(v) is not int or v <= 0 for v in weights.values()
@@ -88,6 +90,19 @@ def comment_bonus(tones, index, rules):
         if ratio >= rules[level + "_ratio"]:
             return rules[level + "_bonus"]
     return 0
+
+
+def input_issue(value, context):
+    """Thiếu đầu vào khác với việc có một phát hiện đang chờ kiểm chứng."""
+    if context.get("preflight_reason"):
+        return "Chưa có đủ văn bản nguồn, chữ trong ảnh hoặc lời phiên âm để phân tích."
+    if context.get("truncated"):
+        return "Nội dung gửi phân tích đã bị cắt. Cần xem phần còn thiếu."
+    if value["title_analysis"]["body_support"] == "not_demonstrated_in_body":
+        return "Phần thân chưa thể hiện nhận định ở tiêu đề."
+    if value.get("missing_context"):
+        return "Còn thiếu ngữ cảnh quan trọng để hiểu nội dung bài."
+    return None
 
 
 def assess(item, target, value, context, policy, quality):
@@ -185,30 +200,30 @@ def apply(value, context, plan):
         default=None,
     )
     score = findings[winner]["score"] if winner is not None else {}
-    # Độ đầy đủ chỉ giới hạn phát hiện cụ thể trong assess(). Thiếu OCR
-    # tự nó không phải lý do chuyển một bài bình thường sang cần bằng chứng.
-    pending = value["scope"] != "out_of_scope" and (
-        context.get("truncated")
-        or value["scope"] == "unclear" or value.get("missing_context")
-        or value["confidence"] < policy["thresholds"]["confidence"]
-        or value["title_analysis"]["body_support"] == "not_demonstrated_in_body"
-    )
     decision = score.get("decision", "NO_ALERT")
     reason = score.get("reason", "Không có phát hiện thuộc tiêu chí cảnh báo.")
+    risk = score.get("risk", 0)
+    confidence = score.get("confidence", value["confidence"])
     if value["scope"] == "out_of_scope":
         reason = "Ngoài phạm vi Việt Nam."
-    if decision == "NO_ALERT" and pending:
-        decision, reason = "CONTEXT_REVIEW", "Cần bổ sung nội dung hoặc xác định rõ phạm vi."
-    confidence = score.get("confidence", value["confidence"])
-    risk = score.get("risk", 0)
+    elif decision == "NO_ALERT":
+        # Không lấy độ tin cậy thấp của toàn bài làm dấu hiệu rủi ro.
+        issue = input_issue(value, context)
+        if issue:
+            decision, reason = "INSUFFICIENT_DATA", issue
+            risk = None
+            confidence = value["confidence"]
+            winner = None
+        elif value["confidence"] < policy["thresholds"]["confidence"]:
+            reason += " Độ tin cậy chung thấp, chưa có dấu hiệu cụ thể cần kiểm chứng."
     value["scoring"] = {
-        "version": policy["version"], "law_id": policy["law_id"],
+        "law_id": policy["law_id"],
         "rules_sha256": plan["rules_sha256"], "thresholds": policy["thresholds"],
         "risk": risk, "confidence": confidence, "coverage": quality, "components": parts,
         "finding": winner + 1 if winner is not None else None,
         "exception": score.get("exception", False),
     }
-    priority = "NONE" if decision == "NO_ALERT" else "P3"
+    priority = "P3" if decision == "CONTEXT_REVIEW" else "NONE"
     if decision == "ALERT":
         priority = "P1" if score["base"] >= 90 else "P2" if risk >= 80 else "P3"
     value["alert"] = {
@@ -218,5 +233,9 @@ def apply(value, context, plan):
         ),
         "negative_content_origin": list(dict.fromkeys(row["voice"] for row in findings)),
     }
-    value["suggested_label"] = plan["rules"]["label_to_suggested"][decision]
+    # Trạng thái đầu vào không phải một trong ba mức đánh giá nội dung.
+    value["suggested_label"] = (
+        "insufficient_data" if decision == "INSUFFICIENT_DATA"
+        else plan["rules"]["label_to_suggested"][decision]
+    )
     return value

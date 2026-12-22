@@ -18,9 +18,11 @@ function summary(o) {
   ];
   if (o.recent_first) labels.push('Bài mới trước');
   if (o.ocr) labels.push('OCR ảnh');
-  if (o.video_text) labels.push(o.video_frame_ocr ? 'Phiên âm và OCR video' : 'Phiên âm video');
+  if (o.video_text) labels.push('Phiên âm video');
+  if (o.video_text && o.video_frame_ocr)
+    labels.push(o.video_ocr_mode === 'balanced' ? 'OCR video cân bằng' : 'OCR video chi tiết');
   labels.push(
-    o.analysis_mode === 'ai' ? o.ai_model || 'Default' : 'Không phân tích',
+    o.analysis_mode === 'ai' ? 'Model mặc định' : 'Không phân tích',
   );
   return labels.join(' · ');
 }

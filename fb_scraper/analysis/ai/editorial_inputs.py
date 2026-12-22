@@ -49,6 +49,8 @@ def prepare(prepared, payload, settings):
             value["truncated"] = True
             continue
         text = row["text"][:budget]
+        if row["source_id"] == "title":
+            title = text
         if len(text) != len(row["text"]):
             value["truncated"] = True
         selected.append({**row, "text": text})

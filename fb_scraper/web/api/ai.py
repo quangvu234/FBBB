@@ -13,7 +13,6 @@ from fb_scraper.analysis.ai import (
     inputs,
     profiles,
     service,
-    stages,
 )
 from fb_scraper.storage import ai_reviews
 
@@ -31,8 +30,6 @@ def handle_get(path, params=None):
             from fb_scraper.analysis.ai.routing import profile_status
 
             return profile_status((params or {}).get("profile_id", [None])[0]), 200
-        if path == PREFIX + "stages":
-            return stages.public(), 200
         if path == PREFIX + "batch":
             params = params or {}
             raw_id = params.get("run_id", [""])[0]
@@ -79,7 +76,6 @@ def handle_post(path, payload, manager=None):
             for name in (
                 "config",
                 "profiles",
-                "stages",
                 "clear-key",
                 "analyze",
                 "batch/start",
@@ -97,7 +93,6 @@ def handle_post(path, payload, manager=None):
             for name in (
                 "config",
                 "profiles",
-                "stages",
                 "clear-key",
                 "batch/start",
                 "batch/resume",
@@ -110,10 +105,9 @@ def handle_post(path, payload, manager=None):
 
 def _handle_post(path, payload):
     try:
-        if path == PREFIX + "stages":
-            if batch.QUEUE.active() or service.LOCK.locked():
-                raise ValueError("AI đang chạy. Hãy chờ hoặc tạm dừng trước khi đổi phân công.")
-            return stages.save(payload), 200
+        if path in {PREFIX + action for action in ("preview", "analyze", "batch/start")}:
+            if {"model", "profile_id", "stage_plan"} & payload.keys():
+                raise ValueError("Chỉ dùng cấu hình API mặc định. Hãy tải lại trang.")
         if path == PREFIX + "profiles":
             if batch.QUEUE.active() or service.LOCK.locked():
                 raise ValueError(
@@ -132,7 +126,7 @@ def _handle_post(path, payload):
         if path == PREFIX + "batch/start":
             options = {
                 key: payload[key]
-                for key in ("run_id", "include_stale", "post_ids", "profile_id", "scope", "expected_total")
+                for key in ("run_id", "include_stale", "post_ids", "scope", "expected_total")
                 if key in payload
             }
             return batch.QUEUE.start(payload.get("interval", 15), **options), 202
@@ -164,16 +158,7 @@ def _handle_post(path, payload):
                 else config.load()
             ), 200
         if path == PREFIX + "preview":
-            selected = stages.capture(payload.get("profile_id"))
-            if selected:
-                settings, _ = stages.resolve(selected, stages.detect(payload.get("post_id")))
-            else:
-                settings = (
-                    config.load(payload["profile_id"])
-                    if payload.get("profile_id") is not None
-                    else config.load()
-                )
-            return service.prepare(payload, settings), 200
+            return service.prepare(payload, config.load()), 200
         if path == PREFIX + "analyze":
             return service.analyze(payload), 200
         return {"error": "Không có API AI này."}, 404

@@ -32,11 +32,34 @@ dùng model EasyOCR hiện có. Cần mạng khi chưa có model. Nội dung med
 Sau khi xử lý, chọn **Phân tích và kiểm chứng AI**. Việc gửi văn bản phiên âm/OCR
 cho gateway tuân theo cấu hình xem trước, che thông tin và giới hạn ký tự hiện có.
 
+## Tốc độ đọc chữ trên video
+
+Trong **Media → Trích xuất âm thanh và chữ trong video** hoặc **Thu thập → Cấu hình**,
+bật OCR khung hình để chọn chế độ. Chỉ cần lời thoại thì tắt OCR và giữ phiên âm.
+Video không có âm thanh cần bật OCR để trích xuất văn bản.
+
+- **Cân bằng** là mặc định khi bật OCR cho lượt mới. Mỗi cửa sổ khoảng 30 giây
+  chọn tối đa một khung. EasyOCR đọc một lượt ảnh màu, cạnh dài tối đa 960 px.
+  Chữ nhỏ hoặc chỉ xuất hiện trong thời gian ngắn có thể bị bỏ sót.
+- **Chi tiết** duy trì cách xử lý cũ với cửa sổ khoảng 10 giây, ảnh lớn hơn
+  và lượt tăng tương phản khi cần. Lịch đã lưu có bật OCR từ trước vẫn dùng
+  chế độ này cho đến khi người dùng lưu cấu hình khác.
+
+Cả hai chế độ giới hạn 120 khung và loại khung gần trùng. Việc thu nhỏ để đọc
+chữ không thay đổi ảnh đã lưu. Với video có sẵn, chọn **Phiên âm / OCR**,
+chọn chế độ rồi nhấn **Xử lý lại theo tùy chọn trích xuất**. Kiểm tra số khung
+nhận dạng được chữ trong kết quả. Tùy chọn này không thay đổi OCR ảnh tĩnh
+hoặc chức năng phân tích hình ảnh trực tiếp bằng mô hình AI.
+
+Trên Windows, trong lúc xử lý một tệp, worker yêu cầu hệ điều hành tránh tự
+ngủ do không có thao tác. Màn hình vẫn có thể tắt. Khi xử lý xong, worker
+trả lại trạng thái trước đó. Nên cắm nguồn khi xử lý nhiều tệp liên tục.
+
 ## Pipeline và dữ liệu
 
 - `fb_scraper/media/store.py`: nhập tệp, xác thực tùy chọn, cache và publish.
 - `engine.py`: probe bằng PyAV, WAV mono PCM16 16 kHz, phiên âm faster-whisper,
-  OCR trên khung chọn theo cửa sổ thời gian (mặc định 10 giây), proxy đổi cảnh/
+  OCR trên khung chọn theo cửa sổ thời gian (30 hoặc 10 giây), proxy đổi cảnh/
   biên chữ và pHash, tối đa 120 khung hình. Timestamp thực tế được lưu riêng.
 - `jobs.py`: claim nguyên tử bằng SQLite và chạy một worker mỗi server.
 - `worker.py`: tiến trình độc lập nhận đường dẫn DB/data rõ ràng.

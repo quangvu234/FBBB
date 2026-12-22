@@ -1,5 +1,4 @@
 # Chỉ là phạm vi truy hồi do người dùng chọn, không phải nhãn đúng/sai hoặc quan điểm.
-version: 1
 mode: shadow
 groups: {}
 negative: []

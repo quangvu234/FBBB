@@ -1,8 +1,7 @@
-"""Router cục bộ: quota nguyên tử, capability, circuit và fallback có giới hạn."""
+"""Theo dõi hạn mức và lỗi của kết nối API mặc định."""
 
 import json
 import math
-import re
 import sqlite3
 import time
 import uuid
@@ -12,76 +11,9 @@ from datetime import datetime, timezone
 from fb_scraper.storage import database as storage
 from fb_scraper.storage.schema import now
 
-from . import config, endpoints
+from . import endpoints
 
 TRANSIENT = {"rate_limit", "upstream_unavailable", "connection"}
-
-
-def configure(rows):
-    if not isinstance(rows, list) or len(rows) > 10:
-        raise ValueError("Cần danh sách tối đa 10 tuyến gateway.")
-    result, names = [], set()
-    for row in rows:
-        if not isinstance(row, dict) or not re.fullmatch(
-            "[A-Za-z0-9_-]{1,64}", str(row.get("id", ""))
-        ):
-            raise ValueError("ID tuyến không hợp lệ.")
-        if row["id"] in names:
-            raise ValueError("ID tuyến phải duy nhất.")
-        names.add(row["id"])
-        capabilities = row.get("capabilities", ["text"])
-        if (
-            not isinstance(capabilities, list)
-            or not capabilities
-            or set(capabilities) - {"text", "vision", "audio", "video"}
-        ):
-            raise ValueError("Capability không hợp lệ.")
-        provider = endpoints.provider_id(row.get("provider", "freellmapi"))
-        value = {
-            "id": row["id"],
-            "provider": provider,
-            "model": endpoints.model_id(provider, row.get("model")),
-            "base_url": endpoints.base_url(provider, row.get("base_url")),
-            "capabilities": capabilities,
-            "enabled": row.get("enabled", True),
-        }
-        if type(value["enabled"]) is not bool:
-            raise ValueError("enabled phải là boolean.")
-        for name, default, lower, upper in [
-            ("daily_requests", 100, 1, 100000),
-            ("daily_tokens", 1000000, 1, 100000000),
-            ("circuit_threshold", 3, 1, 20),
-            ("cooldown_seconds", 60, 1, 3600),
-        ]:
-            number = row.get(name, default)
-            if type(number) is not int or not lower <= number <= upper:
-                raise ValueError(name + " nằm ngoài giới hạn.")
-            value[name] = number
-        if row.get("api_key"):
-            secret = row["api_key"]
-            if (
-                not isinstance(secret, str)
-                or not 10 <= len(secret) <= 512
-                or any(not 33 <= ord(c) <= 126 for c in secret)
-            ):
-                raise ValueError("Định dạng key tuyến không hợp lệ.")
-            value["secret"] = config.protect(secret)
-        result.append(value)
-    path = storage.DATA / ".ai-routes.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(".ai-routes-" + uuid.uuid4().hex + ".tmp")
-    temporary.write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
-    temporary.replace(path)
-    return public()
-
-
-def load():
-    path = storage.DATA / ".ai-routes.json"
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
-
-
-def public():
-    return [{key: value for key, value in row.items() if key != "secret"} for row in load()]
 
 
 def reserve(route, capability, payload):
@@ -160,76 +92,44 @@ def finish(identity, route, started, *, response=None, error=None):
             db.execute("DELETE FROM provider_circuits WHERE route_id=?", (route["id"],))
 
 
-def request(settings, payload, transport, capability="text", *, single_attempt=False):
+def profile_route(settings):
+    return {
+        "id": "profile:" + settings["profile_id"],
+        "model": settings["model"],
+        "daily_requests": settings.get("daily_requests", 500),
+        "daily_tokens": settings.get("daily_tokens", 1000000),
+        "circuit_threshold": 3,
+        "cooldown_seconds": 60,
+    }
+
+
+def request(settings, payload, transport):
     from .client import AIError
 
-    provider = settings.get("provider", "freellmapi")
-    configured = (
-        [row for row in load() if row.get("provider", "freellmapi") == provider]
-        if settings.get("audit_calls", False) and not settings.get("_explicit_profile")
-        else []
-    )
-    if not configured:
-        if capability != "text":
-            raise AIError("Chưa cấu hình tuyến có capability phù hợp.", "capability")
-        if not settings.get("audit_calls", False):
-            return transport("chat/completions", settings, payload)
-        configured = [
-            {
-                "id": "profile:" + settings["profile_id"]
-                if settings.get("_explicit_profile")
-                else "default"
-                if provider == "freellmapi"
-                else "default:" + provider,
-                "provider": provider,
-                "enabled": True,
-                "model": settings["model"],
-                "base_url": settings["base_url"],
-                "capabilities": ["text"],
-                "daily_requests": settings.get("daily_requests", 500),
-                "daily_tokens": settings.get("daily_tokens", 1000000),
-                "circuit_threshold": 3,
-                "cooldown_seconds": 60,
-            }
-        ]
-    last = None
-    candidates = [
-        route for route in configured if route["enabled"] and capability in route["capabilities"]
-    ]
-    if not candidates:
-        raise AIError("Không có tuyến hỗ trợ capability yêu cầu.", "capability")
-    for route in candidates[:3]:
-        selected = {**settings, "base_url": route["base_url"], "model": route["model"]}
-        if route.get("secret"):
-            selected["api_key"] = config.unprotect(route["secret"])
-        try:
-            identity = reserve(route, capability, {**payload, "model": route["model"]})
-        except AIError as error:
-            last = error
-            continue
-        started = time.monotonic()
-        try:
-            response = transport("chat/completions", selected, {**payload, "model": route["model"]})
-            if not isinstance(response, dict):
-                raise AIError("Tuyến AI trả envelope không hợp lệ.", "response_envelope")
-        except AIError as error:
-            finish(identity, route, started, error=error)
-            last = error
-            if single_attempt or error.code not in TRANSIENT:
-                raise  # Timeout/refusal/JSON lỗi không tự gửi lại sang provider khác.
-            continue
-        except Exception:
-            error = AIError("Trạng thái yêu cầu AI chưa xác định; không tự gửi lại.", "timeout")
-            finish(identity, route, started, error=error)
-            raise error from None
-        finish(identity, route, started, response=response)
-        response[endpoints.INTERNAL] = {
-            **response.get(endpoints.INTERNAL, {}),
-            "gateway_route": route["id"],
-            "call_id": identity,
-        }
-        return response
-    raise last or AIError("Chưa có tuyến AI khả dụng.", "capability")
+    payload = {**payload, "model": settings["model"]}
+    if not settings.get("audit_calls", False):
+        return transport("chat/completions", settings, payload)
+    route = profile_route(settings)
+    identity = reserve(route, "text", payload)
+    started = time.monotonic()
+    try:
+        response = transport("chat/completions", settings, payload)
+        if not isinstance(response, dict):
+            raise AIError("Tuyến AI trả envelope không hợp lệ.", "response_envelope")
+    except AIError as error:
+        finish(identity, route, started, error=error)
+        raise
+    except Exception:
+        error = AIError("Trạng thái yêu cầu AI chưa xác định. Hãy kiểm tra kết nối.", "timeout")
+        finish(identity, route, started, error=error)
+        raise error from None
+    finish(identity, route, started, response=response)
+    response[endpoints.INTERNAL] = {
+        **response.get(endpoints.INTERNAL, {}),
+        "gateway_route": route["id"],
+        "call_id": identity,
+    }
+    return response
 
 
 def profile_status(identity=None):

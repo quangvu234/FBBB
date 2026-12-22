@@ -60,29 +60,10 @@
       <p class="muted">
         Tối đa 8 tệp mỗi lượt; ảnh 25 MB, video 512 MB và 30 phút. Tệp nhập tạo một bài media riêng.
       </p>
-      <div class="settings">
-        <label>
-          Cấu hình kết nối API
-          <select id="media-ai-profile" required aria-label="Cấu hình kết nối API"></select>
-        </label>
-        <label>
-          Model hỗ trợ hình ảnh
-          <input
-            id="media-ai-model"
-            required
-            maxlength="150"
-            list="media-model-options"
-            placeholder="Chọn hoặc nhập model vision"
-          />
-          <datalist id="media-model-options"></datalist>
-        </label>
-      </div>
-      <div class="ai-actions">
-        <button id="media-ai-load-models" class="secondary-button" type="button">
-          Tải danh sách model
-        </button>
-        <a class="text-button" href="/ai-config">Quản lý cấu hình API</a>
-      </div>
+      <p class="muted">
+        Model mặc định · <strong id="media-default-model">Đang tải…</strong>
+        <a href="/ai-config">Cấu hình API</a>
+      </p>
       <label>
         Yêu cầu bổ sung (tùy chọn)
         <textarea
@@ -159,7 +140,15 @@
       </div>
       <label>
         <input name="frame_ocr" type="checkbox" />
-        Đọc chữ trên khung hình video bằng OCR (lấy mẫu, tối đa 120 khung hình)
+        Đọc chữ trên khung hình video bằng OCR
+      </label>
+      <label class="field-stack" id="media-ocr-options" hidden>
+        Chế độ OCR video
+        <select name="frame_ocr_mode">
+          <option value="balanced">Cân bằng · khoảng 30 giây/khung</option>
+          <option value="detailed">Chi tiết · khoảng 10 giây/khung</option>
+        </select>
+        <small class="muted">Cân bằng đọc nhanh hơn nhưng có thể bỏ sót chữ nhỏ hoặc xuất hiện ngắn. Tối đa 120 khung.</small>
       </label>
       <button class="primary-button" type="submit">Nhập và xử lý</button>
       <progress
